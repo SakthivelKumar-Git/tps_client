@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 60" width="240" height="60">
+  <g>
+    <!-- 3M red block letters -->
+    <text x="12" y="42" font-family="'Arial Black', 'Space Grotesk', Impact, sans-serif" font-weight="900" font-size="40" letter-spacing="-1" fill="#ED1B2D">3M</text>
+    <text x="82" y="32" font-family="'Space Grotesk', Arial, sans-serif" font-weight="700" font-size="16" fill="#082B55">Water Softeners</text>
+    <text x="83" y="47" font-family="Inter, sans-serif" font-weight="600" font-size="8" letter-spacing="2" fill="#1685E8">SCALE &amp; HARDNESS SOLUTIONS</text>
+  </g>
+</svg>

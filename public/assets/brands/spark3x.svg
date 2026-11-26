@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 60" width="240" height="60">
+  <g>
+    <rect x="10" y="14" width="34" height="34" rx="8" fill="#FF8A24"/>
+    <path d="M27 18 L21 31 L29 31 L25 44 L35 29 L28 29 Z" fill="#FFFFFF"/>
+    <text x="52" y="36" font-family="'Space Grotesk', Arial, sans-serif" font-weight="800" font-size="21" letter-spacing="1.5" fill="#082B55">SPARK</text>
+    <text x="135" y="36" font-family="'Space Grotesk', Arial, sans-serif" font-weight="800" font-size="21" fill="#FF8A24">-3X</text>
+    <text x="53" y="49" font-family="Inter, sans-serif" font-weight="600" font-size="8" letter-spacing="2" fill="#1685E8">HEAT PUMP SOLUTIONS</text>
+  </g>
+</svg>

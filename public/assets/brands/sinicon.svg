@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 60" width="240" height="60">
+  <g>
+    <rect x="10" y="15" width="32" height="32" rx="6" fill="#082B55"/>
+    <path d="M16 31 H36 M26 21 V41 M20 25 L32 37" stroke="#1685E8" stroke-width="2.5"/>
+    <circle cx="26" cy="31" r="4" fill="#FF8A24"/>
+    <text x="50" y="38" font-family="'Space Grotesk', Arial, sans-serif" font-weight="800" font-size="22" letter-spacing="2" fill="#082B55">SINICON</text>
+    <text x="51" y="50" font-family="Inter, sans-serif" font-weight="600" font-size="8" letter-spacing="2" fill="#FF8A24">PUMP CONTROLLERS</text>
+  </g>
+</svg>

@@ -1,0 +1,110 @@
+export const brandsData = [
+  {
+    id: "grundfos",
+    name: "GRUNDFOS",
+    category: "Water Pumps",
+    speciality: "Pressure Booster Pumps & Multistage Centrifugal Systems",
+    description: "Global market leader in energy-efficient pump solutions, intelligent pressure boosters, and advanced water technology.",
+    origin: "Denmark",
+    authorizedPartner: true,
+    logoUrl: "/assets/brands/grundfos.svg",
+    categories: ["Pressure Pumps", "Water Pumps"],
+    featuredProducts: ["Grundfos SCALA2 Intelligent Booster", "Grundfos CMBE Hydro-Pneumatic Booster"]
+  },
+  {
+    id: "koel",
+    name: "KOEL Electric",
+    category: "Pumps & Motors",
+    speciality: "Industrial Electric Motors, Centrifugal Monoblocs & Submersibles",
+    description: "Kirloskar Oil Engines Limited (KOEL) heavy-duty motors and monobloc pumps built for continuous agricultural and industrial operation.",
+    origin: "India",
+    authorizedPartner: true,
+    logoUrl: "/assets/brands/koel.svg",
+    categories: ["Pumps & Motors", "Water Pumps"],
+    featuredProducts: ["KOEL Heavy-Duty Centrifugal Monobloc Pump"]
+  },
+  {
+    id: "ventura",
+    name: "Ventura",
+    category: "Pressure Pumps",
+    speciality: "Domestic Self-Priming Booster Pumps & Hydro-Pneumatic Sets",
+    description: "Reliable, whisper-quiet domestic pressure pumps and booster units engineered for villas, apartments, and showers.",
+    origin: "India",
+    authorizedPartner: true,
+    logoUrl: "/assets/brands/ventura.svg",
+    categories: ["Pressure Pumps", "Water Pumps"],
+    featuredProducts: ["Ventura Self-Priming Automatic Booster Pump"]
+  },
+  {
+    id: "spark-3x",
+    name: "SPARK-3X",
+    category: "Heat Pumps",
+    speciality: "Commercial & Residential High-COP Heat Pump Water Heaters",
+    description: "Next-generation thermodynamic heat pumps saving up to 75% electricity on domestic and commercial hot water generation.",
+    origin: "India",
+    authorizedPartner: true,
+    logoUrl: "/assets/brands/spark3x.svg",
+    categories: ["Heat Pumps", "Water Heaters"],
+    featuredProducts: ["SPARK-3X High-Efficiency Domestic Heat Pump"]
+  },
+  {
+    id: "racold",
+    name: "Racold",
+    category: "Water Heaters",
+    speciality: "Storage Geysers, High-Pressure Heaters & Solar Systems",
+    description: "India's premier water heating specialist offering titanium-enamel storage geysers and high-pressure water heaters.",
+    origin: "India / Ariston Group",
+    authorizedPartner: true,
+    logoUrl: "/assets/brands/racold.svg",
+    categories: ["Water Heaters", "Solar Water Heaters", "Heat Pumps"],
+    featuredProducts: ["Racold Omnis Lux Plus Storage Water Heater"]
+  },
+  {
+    id: "v-guard",
+    name: "V-Guard",
+    category: "Solar Water Heaters",
+    speciality: "Evacuated Tube (ETC) & Flat Plate (FPC) Solar Water Heaters",
+    description: "Trusted engineering brand offering robust evacuated tube collector solar water heaters and backup heating solutions.",
+    origin: "India",
+    authorizedPartner: true,
+    logoUrl: "/assets/brands/vguard.svg",
+    categories: ["Solar Water Heaters", "Heat Pumps", "Water Heaters"],
+    featuredProducts: ["V-Guard Commercial & Domestic Solar Water Heater"]
+  },
+  {
+    id: "wisy",
+    name: "WISY",
+    category: "Rainwater Filters",
+    speciality: "German Vortex Fine Filters with 0.28mm Self-Cleaning Mesh",
+    description: "German-engineered vortex rainwater harvesting filters that clean and extract over 90% of roof rainwater without clogging.",
+    origin: "Germany",
+    authorizedPartner: true,
+    logoUrl: "/assets/brands/wisy.svg",
+    categories: ["Rainwater Filters"],
+    featuredProducts: ["WISY WFF 100 Vortex Rainwater Filter"]
+  },
+  {
+    id: "sinicon",
+    name: "SINICON",
+    category: "Pump Controllers",
+    speciality: "Automatic Water Level Controllers & Electronic Pressure Switches",
+    description: "Pioneering electronic automation controllers, dry-run protectors, and digital pressure controls for trouble-free pump management.",
+    origin: "India",
+    authorizedPartner: true,
+    logoUrl: "/assets/brands/sinicon.svg",
+    categories: ["Pump Controllers"],
+    featuredProducts: ["SINICON Smart Electronic Pressure Controller (EPC)"]
+  },
+  {
+    id: "3m",
+    name: "3M",
+    category: "Water Softeners",
+    speciality: "Ion-Exchange Automatic Water Softeners & Whole-House Filtration",
+    description: "World-leading scientific water treatment and automated ion-exchange water softeners to protect piping, skin, and appliances from hard water.",
+    origin: "USA",
+    authorizedPartner: true,
+    logoUrl: "/assets/brands/3m.svg",
+    categories: ["Water Softeners"],
+    featuredProducts: ["3M Fully Automatic Ion-Exchange Water Softener"]
+  }
+];

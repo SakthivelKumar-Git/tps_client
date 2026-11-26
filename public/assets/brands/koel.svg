@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 60" width="240" height="60">
+  <!-- KOEL Electric -->
+  <g>
+    <rect x="10" y="14" width="34" height="34" rx="6" fill="#082B55" />
+    <path d="M18 20 L36 31 L18 42 Z" fill="#FF8A24" />
+    <circle cx="24" cy="31" r="3" fill="#FFFFFF"/>
+    <text x="54" y="38" font-family="'Space Grotesk', Arial, sans-serif" font-weight="800" font-size="25" letter-spacing="2" fill="#082B55">KOEL</text>
+    <text x="128" y="38" font-family="Inter, sans-serif" font-weight="700" font-size="14" fill="#FF8A24">Electric</text>
+    <text x="54" y="50" font-family="Inter, sans-serif" font-weight="600" font-size="8" letter-spacing="2" fill="#334E68">PUMPS &amp; MOTORS</text>
+  </g>
+</svg>

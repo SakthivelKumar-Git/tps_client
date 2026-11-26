@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 60" width="240" height="60">
+  <g>
+    <path d="M12 36 L24 16 L36 36 L28 36 L24 28 L20 36 Z" fill="#0757C8"/>
+    <path d="M26 38 C32 38, 38 42, 38 46 C32 46, 26 42, 26 38 Z" fill="#FF8A24"/>
+    <text x="48" y="38" font-family="'Space Grotesk', Arial, sans-serif" font-weight="800" font-size="24" letter-spacing="1" fill="#0757C8">VENTURA</text>
+    <text x="50" y="50" font-family="Inter, sans-serif" font-weight="600" font-size="8" letter-spacing="2.5" fill="#172B45">PUMPS &amp; SYSTEMS</text>
+  </g>
+</svg>

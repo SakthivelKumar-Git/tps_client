@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 60" width="240" height="60">
+  <g>
+    <path d="M12 18 L24 44 L36 18 Z" fill="#D32F2F"/>
+    <path d="M20 22 L24 34 L28 22 Z" fill="#FFC107"/>
+    <text x="46" y="38" font-family="'Space Grotesk', Arial, sans-serif" font-weight="800" font-size="22" letter-spacing="2" fill="#172B45">V-GUARD</text>
+    <text x="48" y="50" font-family="Inter, sans-serif" font-weight="600" font-size="8" letter-spacing="2.5" fill="#D32F2F">SOLAR &amp; HEAT PUMPS</text>
+  </g>
+</svg>
