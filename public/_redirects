@@ -1,0 +1,2 @@
+/api/* https://tps-server.sakthiluci003.workers.dev/api/:splat 200
+/* /index.html 200
