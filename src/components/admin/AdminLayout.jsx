@@ -1,0 +1,1095 @@
+import React, { useState, useEffect, useRef } from 'react';
+import { NavLink, Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
+import ErrorBoundary from '../ErrorBoundary';
+import {
+  LayoutDashboard,
+  Users,
+  UserCheck,
+  Briefcase,
+  Building2,
+  ClipboardList,
+  CalendarCheck,
+  Wrench,
+  History,
+  BellRing,
+  Clock,
+  ShieldAlert,
+  FileWarning,
+  Tags,
+  Package,
+  Layers,
+  Grid,
+  Settings2,
+  MapPin,
+  BarChart3,
+  PieChart,
+  TrendingUp,
+  UserCog,
+  Shield,
+  Sliders,
+  UserCircle,
+  Search,
+  Sun,
+  Moon,
+  Bell,
+  LogOut,
+  ChevronDown,
+  ChevronRight,
+  PanelLeftClose,
+  PanelLeftOpen,
+  Menu,
+  X,
+  ExternalLink,
+  CheckCheck,
+  IndianRupee,
+  Wallet,
+  Receipt,
+  Server,
+  SlidersHorizontal,
+  Smartphone,
+  Zap,
+  Monitor,
+  RotateCcw
+} from 'lucide-react';
+import { useAuth } from '../../context/AuthContext';
+import { useTheme } from '../../context/ThemeContext';
+import { useCrmCache } from '../../context/CrmCacheContext';
+import { api } from '../../services/api';
+import { formatDate } from '../../utils/crmUtils';
+import { registerNotificationWorker, showOsNotification } from '../../utils/pushNotifications';
+
+const NAV_GROUPS = [
+  {
+    id: 'dashboard',
+    label: 'DASHBOARD',
+    items: [
+      { label: 'Overview', path: '/admin/dashboard', icon: LayoutDashboard, perms: ['leads.viewAll', 'leads.viewTeam', 'leads.viewOwn', 'services.viewAll', 'services.viewAssigned'] },
+      { label: 'Accountant Dashboard', path: '/admin/accountant', icon: IndianRupee, perms: ['financials.view', 'reports.viewFinancial'] },
+      { label: 'System Health', path: '/admin/system-health', icon: Server, perms: ['system.view', 'system.manage'] }
+    ]
+  },
+  {
+    id: 'leads',
+    label: 'LEADS',
+    items: [
+      { label: 'All Leads', path: '/admin/leads', icon: ClipboardList, perms: ['leads.viewAll', 'leads.viewTeam', 'leads.viewOwn'] },
+      { label: 'Lead Status Report', path: '/admin/lead-status-report', icon: PieChart, perms: ['reports.viewBusiness', 'reports.viewTeam'] },
+      { label: 'Warranty Report', path: '/admin/warranty-report', icon: ShieldAlert, perms: ['master.view'] },
+      { label: 'AMC Expired Report', path: '/admin/amc-expired-report', icon: FileWarning, perms: ['master.view'] }
+    ]
+  },
+  {
+    id: 'clients',
+    label: 'CLIENTS & HR',
+    items: [
+      { label: 'Customers', path: '/admin/customers', icon: Users, perms: ['customers.viewAll', 'customers.viewAssigned'] },
+      { label: 'Dealers', path: '/admin/dealers', icon: Building2, perms: ['dealers.view'] },
+      { label: 'Employees', path: '/admin/employees', icon: UserCheck, perms: ['employees.view', 'employees.viewTeam'] }
+    ]
+  },
+  {
+    id: 'hrfinance',
+    label: 'EXPENSES & FINANCE',
+    items: [
+      { label: 'Payroll & Payslips', path: '/admin/payroll', icon: Wallet, featureFlag: 'hrManagementEnabled', perms: ['payroll.viewAll', 'payroll.manage', 'payslips.generate'] },
+      { label: 'Expense Tracker', path: '/admin/expenses', icon: Receipt, perms: ['expenses.viewAll', 'expenses.viewTeam', 'expenses.approve', 'expenses.manage', 'expenses.viewOwn'] }
+    ]
+  },
+  {
+    id: 'followups',
+    label: 'FOLLOWUPS',
+    items: [
+      { label: 'Upcoming Follow-ups', path: '/admin/followups', icon: BellRing, perms: ['followups.viewAll', 'followups.viewOwn'] },
+      { label: 'Follow-up History', path: '/admin/followup-history', icon: Clock, perms: ['followups.viewAll', 'followups.viewOwn'] }
+    ]
+  },
+  {
+    id: 'service',
+    label: 'SERVICE MANAGEMENT',
+    items: [
+      { label: 'Service Enquiries', path: '/admin/service-enquiries', icon: Wrench, badgeKey: 'newServiceEnquiries', perms: ['services.viewAll', 'services.viewAssigned'] },
+      { label: 'Service Bookings', path: '/admin/service-bookings', icon: CalendarCheck, perms: ['services.viewAll', 'services.viewAssigned'] },
+      { label: 'Service Details', path: '/admin/service-details', icon: Briefcase, perms: ['services.viewAll', 'services.viewAssigned'] },
+      { label: 'Service History', path: '/admin/service-history', icon: History, perms: ['services.viewAll', 'services.viewAssigned'] }
+    ]
+  },
+  {
+    id: 'master',
+    label: 'MASTER DATA',
+    items: [
+      { label: 'Brands', path: '/admin/brands', icon: Tags, perms: ['master.create', 'master.edit'] },
+      { label: 'Products', path: '/admin/products', icon: Package, perms: ['master.create', 'master.edit'] },
+      { label: 'Product Categories', path: '/admin/product-categories', icon: Layers, perms: ['master.create', 'master.edit'] },
+      { label: 'Subcategories', path: '/admin/subcategories', icon: Layers, perms: ['master.create', 'master.edit'] },
+      { label: 'Service Categories', path: '/admin/service-categories', icon: Grid, perms: ['master.create', 'master.edit'] },
+      { label: 'Service Types', path: '/admin/service-types', icon: Settings2, perms: ['master.create', 'master.edit'] },
+      { label: 'Service Areas', path: '/admin/service-areas', icon: MapPin, perms: ['master.create', 'master.edit'] }
+    ]
+  },
+  {
+    id: 'reports',
+    label: 'REPORTS',
+    items: [
+      { label: 'Lead Reports', path: '/admin/reports/leads', icon: BarChart3, perms: ['reports.viewBusiness', 'reports.viewTeam'] },
+      { label: 'Service Reports', path: '/admin/reports/services', icon: Wrench, perms: ['reports.viewBusiness', 'reports.viewTeam'] },
+      { label: 'Customer Reports', path: '/admin/reports/customers', icon: Users, perms: ['reports.viewBusiness'] },
+      { label: 'Revenue Reports', path: '/admin/reports/revenue', icon: TrendingUp, perms: ['reports.viewBusiness', 'reports.viewFinancial'] },
+      { label: 'Upcoming Follow-ups', path: '/admin/reports/upcoming-followups', icon: BellRing, perms: ['reports.viewBusiness', 'reports.viewTeam', 'followups.viewOwn'] }
+    ]
+  },
+  {
+    id: 'settings',
+    label: 'RBAC & SETTINGS',
+    items: [
+      { label: 'Users & Access', path: '/admin/users', icon: UserCog, perms: ['users.view', 'permissions.manage'] },
+      { label: 'Roles Matrix', path: '/admin/roles', icon: Shield, perms: ['permissions.manage', 'users.view'] },
+      { label: 'Permissions Editor', path: '/admin/permissions', icon: SlidersHorizontal, perms: ['permissions.manage'] },
+      { label: 'Company Settings', path: '/admin/settings/company', icon: Sliders, perms: ['settings.manage'] },
+      { label: 'Profile Settings', path: '/admin/settings/profile', icon: UserCircle }
+    ]
+  }
+];
+
+const getBreadcrumbs = (pathname) => {
+  const parts = pathname.replace('/admin/', '').split('/').filter(Boolean);
+  if (parts.length === 0 || parts[0] === 'dashboard') {
+    return [{ label: 'Dashboard', path: '/admin/dashboard' }, { label: 'Overview' }];
+  }
+  const formatSegment = (s) =>
+    s
+      .split('-')
+      .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
+      .join(' ');
+  const crumbs = [{ label: 'CRM', path: '/admin/dashboard' }];
+  let acc = '/admin';
+  parts.forEach((p, idx) => {
+    acc += `/${p}`;
+    crumbs.push({
+      label: /^[a-f\d]{24}$/i.test(p) ? 'Details' : formatSegment(p),
+      path: idx < parts.length - 1 ? acc : null
+    });
+  });
+  return crumbs;
+};
+
+export default function AdminLayout({ children }) {
+  const { user, logout, isAuthenticated, loading: authLoading, hasAnyPermission } = useAuth();
+  const { isDark, toggleTheme, prefs, updatePreference, resetPreferences } = useTheme();
+  const crmCache = useCrmCache();
+  const location = useLocation();
+  const navigate = useNavigate();
+
+  const collapsed = prefs?.navigation === 'collapsed';
+  const setCollapsed = (updater) => {
+    const nextVal = typeof updater === 'function' ? updater(collapsed) : updater;
+    updatePreference('navigation', nextVal ? 'collapsed' : 'expanded');
+  };
+  const [mobileOpen, setMobileOpen] = useState(false);
+  const [openGroups, setOpenGroups] = useState(() =>
+    Object.fromEntries(NAV_GROUPS.map((g) => [g.id, true]))
+  );
+
+  // Notifications & Service badge polling
+  const [notifications, setNotifications] = useState([]);
+  const [unreadCount, setUnreadCount] = useState(0);
+  const [newServiceEnquiries, setNewServiceEnquiries] = useState(0);
+  const [showNotifications, setShowNotifications] = useState(false);
+  const [showProfileMenu, setShowProfileMenu] = useState(false);
+  const [showQuickAccess, setShowQuickAccess] = useState(false);
+  const [showCustomizer, setShowCustomizer] = useState(false);
+
+  const quickAccessRef = useRef(null);
+
+  // Global search
+  const [searchQuery, setSearchQuery] = useState('');
+  const [searchResults, setSearchResults] = useState([]);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [searching, setSearching] = useState(false);
+
+  const searchRef = useRef(null);
+  const notifRef = useRef(null);
+  const profileRef = useRef(null);
+
+  useEffect(() => {
+    if (!authLoading && !isAuthenticated) {
+      navigate('/admin/login', { replace: true });
+    } else if (!authLoading && isAuthenticated && user?.mustChangePassword) {
+      navigate('/employee/change-password', { replace: true });
+    }
+  }, [authLoading, isAuthenticated, user, navigate]);
+
+  useEffect(() => {
+    setMobileOpen(false);
+    setShowNotifications(false);
+    setShowProfileMenu(false);
+    setShowQuickAccess(false);
+    setSearchOpen(false);
+  }, [location.pathname]);
+
+  useEffect(() => {
+    const handleOutside = (e) => {
+      if (searchRef.current && !searchRef.current.contains(e.target)) setSearchOpen(false);
+      if (notifRef.current && !notifRef.current.contains(e.target)) setShowNotifications(false);
+      if (profileRef.current && !profileRef.current.contains(e.target)) setShowProfileMenu(false);
+      if (quickAccessRef.current && !quickAccessRef.current.contains(e.target)) setShowQuickAccess(false);
+    };
+    document.addEventListener('mousedown', handleOutside);
+    return () => document.removeEventListener('mousedown', handleOutside);
+  }, []);
+
+  const lastSeenNotifRef = useRef(null);
+
+  useEffect(() => {
+    registerNotificationWorker();
+  }, []);
+
+  const fetchBadgesAndNotifications = async () => {
+    if (!isAuthenticated) return;
+    try {
+      const [notifRes, srvRes] = await Promise.all([
+        api.getNotifications(),
+        api.getServiceEnquiries({ status: 'New', limit: 1 })
+      ]);
+      const items = notifRes.data || [];
+      const newestUnread = items.find((n) => !n.isRead);
+      if (newestUnread && lastSeenNotifRef.current && newestUnread.id !== lastSeenNotifRef.current) {
+        showOsNotification({ title: newestUnread.title, body: newestUnread.message, link: newestUnread.link });
+      }
+      if (items.length > 0) lastSeenNotifRef.current = items[0].id;
+      setNotifications(items);
+      setUnreadCount(notifRes.unreadCount || 0);
+      setNewServiceEnquiries(srvRes?.pagination?.total || 0);
+    } catch {
+      // ignore transient polling error
+    }
+  };
+
+  useEffect(() => {
+    if (!isAuthenticated) return;
+    fetchBadgesAndNotifications();
+    const timer = setInterval(fetchBadgesAndNotifications, 25000);
+    return () => clearInterval(timer);
+  }, [isAuthenticated]);
+
+  useEffect(() => {
+    if (!searchQuery.trim()) {
+      setSearchResults([]);
+      return;
+    }
+    const t = setTimeout(async () => {
+      setSearching(true);
+      try {
+        const res = await api.globalSearch(searchQuery.trim());
+        setSearchResults(res || []);
+        setSearchOpen(true);
+      } catch {
+        setSearchResults([]);
+      } finally {
+        setSearching(false);
+      }
+    }, 250);
+    return () => clearTimeout(t);
+  }, [searchQuery]);
+
+  const handleMarkNotificationRead = async (n) => {
+    try {
+      if (!n.isRead) {
+        await api.markNotificationRead(n.id || n._id);
+        setNotifications((prev) => prev.map((x) => ((x.id || x._id) === (n.id || n._id) ? { ...x, isRead: true } : x)));
+        setUnreadCount((c) => Math.max(0, c - 1));
+      }
+      setShowNotifications(false);
+      if (n.link) navigate(n.link);
+    } catch {
+      if (n.link) navigate(n.link);
+    }
+  };
+
+  const handleMarkAllRead = async () => {
+    try {
+      await api.markAllNotificationsRead();
+      setNotifications((prev) => prev.map((x) => ({ ...x, isRead: true })));
+      setUnreadCount(0);
+    } catch {
+      // ignore
+    }
+  };
+
+  const handleLogout = async () => {
+    crmCache?.clearAllCache?.();
+    await logout();
+    navigate('/admin/login', { replace: true });
+  };
+
+  const QUICK_SHORTCUTS = [
+    { label: 'Dashboard', path: '/admin/dashboard', icon: LayoutDashboard, color: 'text-[#6255F5] bg-[#6255F5]/10', perms: ['leads.viewAll', 'leads.viewTeam', 'leads.viewOwn', 'services.viewAll', 'services.viewAssigned'] },
+    { label: 'Leads', path: '/admin/leads', icon: ClipboardList, color: 'text-blue-600 bg-blue-500/10', perms: ['leads.viewAll', 'leads.viewTeam', 'leads.viewOwn'] },
+    { label: 'Services', path: '/admin/service-enquiries', icon: Wrench, color: 'text-amber-600 bg-amber-500/10', perms: ['services.viewAll', 'services.viewAssigned'] },
+    { label: 'Follow-ups', path: '/admin/followups', icon: BellRing, color: 'text-emerald-600 bg-emerald-500/10', perms: ['followups.viewAll', 'followups.viewOwn'] },
+    { label: 'Customers', path: '/admin/customers', icon: Users, color: 'text-indigo-600 bg-indigo-500/10', perms: ['customers.viewAll', 'customers.viewAssigned'] },
+    { label: 'Products', path: '/admin/products', icon: Package, color: 'text-rose-600 bg-rose-500/10', perms: ['master.view'] }
+  ].filter((item) => !item.perms || hasAnyPermission(...item.perms));
+
+  const toggleGroup = (id) => {
+    setOpenGroups((prev) => ({ ...prev, [id]: !prev[id] }));
+  };
+
+  const breadcrumbs = getBreadcrumbs(location.pathname);
+  const todayLabel = new Date().toLocaleDateString('en-IN', {
+    weekday: 'short',
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric'
+  });
+
+  if (authLoading || !isAuthenticated) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-[#F4F7FC] dark:bg-[#111218] text-xs font-semibold text-[#64748B] dark:text-[#A1A4B3]">
+        Loading CRM workspace...
+      </div>
+    );
+  }
+
+  const renderSidebarContent = (isMobile = false) => {
+    const isCollapsedDesktop = collapsed && !isMobile;
+    return (
+      <div className="crm-sidebar flex flex-col h-full w-full overflow-hidden bg-[#082B55] dark:bg-[#171821] text-white border-r border-[#0e396e] dark:border-[#30313D] select-none">
+        {/* Brand Header */}
+        <div
+          className={`shrink-0 border-b border-white/10 dark:border-[#30313D] ${
+            isCollapsedDesktop
+              ? 'px-2 py-3 flex flex-col items-center gap-2'
+              : 'h-16 px-4 flex items-center justify-between gap-2'
+          }`}
+        >
+          <Link
+            to="/admin/dashboard"
+            className={`flex items-center min-w-0 ${isCollapsedDesktop ? 'justify-center' : 'gap-2.5'}`}
+          >
+            <img
+              src="/assets/images/tps-logo.png"
+              alt="TRUE POWER SOLUTIONS"
+              className={`object-contain shrink-0 transition-all duration-200 ${
+                isCollapsedDesktop ? 'h-8 w-14' : 'h-9 w-auto max-w-[100px]'
+              }`}
+            />
+            {!isCollapsedDesktop && (
+              <div className="min-w-0">
+                <div className="font-heading font-bold text-xs tracking-wide text-white truncate">
+                  TRUE POWER
+                </div>
+                <div className="text-[10px] text-blue-200/80 dark:text-[#A1A4B3] truncate">
+                  SOLUTIONS CRM
+                </div>
+              </div>
+            )}
+          </Link>
+          {isMobile ? (
+            <button
+              type="button"
+              onClick={() => setMobileOpen(false)}
+              className="p-1.5 rounded-lg text-blue-200 hover:bg-white/10 shrink-0"
+              aria-label="Close sidebar"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setCollapsed((c) => !c)}
+              className="hidden lg:inline-flex p-1.5 rounded-lg text-blue-200 dark:text-[#A1A4B3] hover:bg-white/10 hover:text-white transition-colors shrink-0"
+              title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+              aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+            >
+              {collapsed ? <PanelLeftOpen className="w-4 h-4" /> : <PanelLeftClose className="w-4 h-4" />}
+            </button>
+          )}
+        </div>
+
+        {/* Admin Profile Card */}
+        {!isCollapsedDesktop && (
+          <div className="mx-3 mt-3 p-3 rounded-xl bg-white/[0.07] dark:bg-[#242530] border border-white/10 dark:border-[#30313D] flex items-center gap-2.5 shrink-0">
+            <div className="w-8 h-8 rounded-full bg-gradient-to-br from-[#6255F5] to-[#FF8A24] flex items-center justify-center font-heading font-bold text-xs text-white shrink-0">
+              {(user?.name || 'A').charAt(0).toUpperCase()}
+            </div>
+            <div className="min-w-0 flex-1">
+              <div className="text-xs font-semibold text-white truncate">{user?.name || 'Admin'}</div>
+              <div className="text-[10px] text-blue-200/80 dark:text-[#A1A4B3] truncate">
+                {user?.role || 'Super Admin'}
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Navigation Groups */}
+        <nav className="sidebar-navigation flex-1 min-h-0 overflow-y-auto overflow-x-hidden px-2.5 py-3 space-y-3 scrollbar-none">
+          {NAV_GROUPS.map((group) => {
+            const visibleItems = group.items.filter((item) => {
+              if (item.featureFlag && !user?.featureFlags?.[item.featureFlag]) return false;
+              return !item.perms || hasAnyPermission(...item.perms);
+            });
+            if (visibleItems.length === 0) return null;
+            const isOpen = openGroups[group.id] !== false;
+            return (
+              <div key={group.id} className="space-y-1">
+                {!isCollapsedDesktop ? (
+                  <button
+                    type="button"
+                    onClick={() => toggleGroup(group.id)}
+                    className="w-full px-2.5 py-1 flex items-center justify-between text-[10px] font-bold tracking-wider uppercase text-blue-200/70 dark:text-[#A1A4B3] hover:text-white transition-colors"
+                  >
+                    <span className="truncate">{group.label}</span>
+                    {isOpen ? <ChevronDown className="w-3 h-3 shrink-0" /> : <ChevronRight className="w-3 h-3 shrink-0" />}
+                  </button>
+                ) : (
+                  <div className="border-t border-white/10 dark:border-[#30313D] my-1.5" />
+                )}
+
+                {(isOpen || isCollapsedDesktop) && (
+                  <div className="space-y-0.5">
+                    {visibleItems.map((item) => {
+                      const Icon = item.icon;
+                      const badgeCount =
+                        item.badgeKey === 'newServiceEnquiries' ? newServiceEnquiries : 0;
+                      return (
+                        <NavLink
+                          key={item.path}
+                          to={item.path}
+                          title={isCollapsedDesktop ? item.label : undefined}
+                          className={({ isActive }) =>
+                            `group relative flex items-center ${
+                              isCollapsedDesktop ? 'justify-center px-2 py-2.5' : 'justify-between px-3 py-2'
+                            } rounded-xl text-xs font-medium transition-all duration-150 ${
+                              isActive
+                                ? 'bg-[#6255F5] dark:bg-[#7185FF] text-white font-semibold shadow-sm'
+                                : 'text-blue-100/80 dark:text-[#A1A4B3] hover:bg-white/10 dark:hover:bg-[#242530] hover:text-white'
+                            }`
+                          }
+                        >
+                          <div className="flex items-center gap-2.5 min-w-0">
+                            <Icon className="w-4 h-4 shrink-0" />
+                            {!isCollapsedDesktop && <span className="truncate">{item.label}</span>}
+                          </div>
+                          {badgeCount > 0 && !isCollapsedDesktop && (
+                            <span className="px-1.5 py-0.5 rounded-full bg-[#FF8A24] text-white text-[10px] font-bold shrink-0">
+                              {badgeCount}
+                            </span>
+                          )}
+                          {badgeCount > 0 && isCollapsedDesktop && (
+                            <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-[#FF8A24]" />
+                          )}
+                        </NavLink>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </nav>
+
+        {/* Bottom Quick Links */}
+        <div className="p-3 border-t border-white/10 dark:border-[#30313D] space-y-1 shrink-0 bg-[#082B55] dark:bg-[#171821]">
+          <Link
+            to="/employee/home"
+            title="Employee Self-Service Portal"
+            className={`flex items-center ${
+              isCollapsedDesktop ? 'justify-center px-2 py-2' : 'gap-2.5 px-3 py-2'
+            } rounded-xl text-xs text-blue-100/80 dark:text-[#A1A4B3] hover:bg-white/10 dark:hover:bg-[#242530] hover:text-white transition-colors`}
+          >
+            <Smartphone className="w-4 h-4 shrink-0" />
+            {!isCollapsedDesktop && <span className="truncate">Employee Portal</span>}
+          </Link>
+          <a
+            href="/"
+            target="_blank"
+            rel="noreferrer"
+            title="Live Public Website"
+            className={`flex items-center ${
+              isCollapsedDesktop ? 'justify-center px-2 py-2' : 'gap-2.5 px-3 py-2'
+            } rounded-xl text-xs text-blue-100/80 dark:text-[#A1A4B3] hover:bg-white/10 dark:hover:bg-[#242530] hover:text-white transition-colors`}
+          >
+            <ExternalLink className="w-4 h-4 shrink-0" />
+            {!isCollapsedDesktop && <span className="truncate">Live Website</span>}
+          </a>
+          <button
+            type="button"
+            onClick={handleLogout}
+            title="Sign Out"
+            className={`w-full flex items-center ${
+              isCollapsedDesktop ? 'justify-center px-2 py-2' : 'gap-2.5 px-3 py-2'
+            } rounded-xl text-xs text-red-200 hover:bg-red-500/20 hover:text-white transition-colors`}
+          >
+            <LogOut className="w-4 h-4 shrink-0" />
+            {!isCollapsedDesktop && <span className="truncate">Sign Out</span>}
+          </button>
+        </div>
+      </div>
+    );
+  };
+
+  return (
+    <div className="min-h-screen flex bg-[#F4F7FC] dark:bg-[#111218] text-[#172B45] dark:text-[#F5F6FA] transition-colors">
+      {/* Desktop Fixed Sidebar */}
+      <aside
+        className={`hidden lg:flex flex-col fixed top-0 start-0 h-[100dvh] z-30 transition-all duration-200 overflow-hidden ${
+          collapsed ? 'w-[80px]' : 'w-[260px]'
+        }`}
+      >
+        {renderSidebarContent(false)}
+      </aside>
+
+      {/* Mobile Drawer */}
+      {mobileOpen && (
+        <div className="fixed inset-0 z-50 lg:hidden flex">
+          <div
+            className="fixed inset-0 bg-slate-950/60 backdrop-blur-sm"
+            onClick={() => setMobileOpen(false)}
+          />
+          <aside className="relative w-72 max-w-[85vw] h-[100dvh] z-10 overflow-hidden">
+            {renderSidebarContent(true)}
+          </aside>
+        </div>
+      )}
+
+      {/* Main Column */}
+      <div
+        className={`flex-1 flex flex-col min-w-0 transition-all duration-200 ${
+          collapsed ? 'lg:ps-[80px]' : 'lg:ps-[260px]'
+        }`}
+      >
+        {prefs?.navbar === 'hidden' && (
+          <div className="fixed top-3 end-4 z-30 flex items-center gap-2 no-print">
+            <button
+              type="button"
+              onClick={() => updatePreference('navbar', 'sticky')}
+              className="px-3 py-1.5 rounded-xl bg-white dark:bg-[#1D1E26] border border-[#E5EAF2] dark:border-[#30313D] shadow-md text-xs font-semibold text-[#172B45] dark:text-[#F5F6FA] hover:border-[#6255F5]"
+            >
+              Show Topbar
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowCustomizer(true)}
+              className="p-2 rounded-xl bg-[#6255F5] text-white shadow-md"
+              title="Customize Interface"
+            >
+              <SlidersHorizontal className="w-4 h-4" />
+            </button>
+          </div>
+        )}
+
+        {/* Topbar */}
+        {prefs?.navbar !== 'hidden' && (
+        <header className={`${prefs?.navbar === 'static' ? 'relative' : 'sticky top-0'} z-20 h-16 px-4 sm:px-6 bg-white/95 dark:bg-[#1D1E26]/95 backdrop-blur-md border-b border-[#E5EAF2] dark:border-[#30313D] flex items-center justify-between gap-3 no-print`}>
+          {/* Left: Mobile toggle + Breadcrumb + Global Search */}
+          <div className="flex items-center gap-3 min-w-0 flex-1">
+            <button
+              type="button"
+              onClick={() => setMobileOpen(true)}
+              className="lg:hidden p-2 rounded-xl border border-[#E5EAF2] dark:border-[#30313D] text-[#172B45] dark:text-[#F5F6FA] hover:bg-slate-50 dark:hover:bg-[#242530]"
+              aria-label="Open menu"
+            >
+              <Menu className="w-4 h-4" />
+            </button>
+
+            <nav className="hidden xl:flex items-center gap-1.5 text-xs shrink-0" aria-label="Breadcrumb">
+              {breadcrumbs.map((c, idx) => (
+                <React.Fragment key={idx}>
+                  {idx > 0 && <span className="text-slate-400">/</span>}
+                  {c.path ? (
+                    <Link
+                      to={c.path}
+                      className="text-[#64748B] dark:text-[#A1A4B3] hover:text-[#6255F5] dark:hover:text-[#7185FF] font-medium"
+                    >
+                      {c.label}
+                    </Link>
+                  ) : (
+                    <span className="font-semibold text-[#172B45] dark:text-[#F5F6FA]">{c.label}</span>
+                  )}
+                </React.Fragment>
+              ))}
+            </nav>
+
+            {/* Global Search */}
+            <div className="relative flex-1 max-w-md ml-0 xl:ml-3" ref={searchRef}>
+              <Search className="w-4 h-4 text-[#64748B] dark:text-[#A1A4B3] absolute left-3.5 top-1/2 -translate-y-1/2" />
+              <input
+                type="text"
+                value={searchQuery}
+                onFocus={() => searchResults.length > 0 && setSearchOpen(true)}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Search leads, customers, phone, TPS-SRV, bookings..."
+                className="w-full pl-9 pr-8 py-2 rounded-xl border border-[#E5EAF2] dark:border-[#30313D] bg-[#F4F7FC] dark:bg-[#242530] text-xs text-[#172B45] dark:text-[#F5F6FA] placeholder-[#64748B] dark:placeholder-[#A1A4B3] focus:outline-none focus:ring-2 focus:ring-[#6255F5]/40"
+              />
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSearchQuery('');
+                    setSearchResults([]);
+                    setSearchOpen(false);
+                  }}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
+
+              {searchOpen && (
+                <div className="absolute left-0 right-0 mt-1.5 bg-white dark:bg-[#242530] border border-[#E5EAF2] dark:border-[#30313D] rounded-2xl shadow-2xl overflow-hidden z-40 max-h-96 overflow-y-auto">
+                  {searching ? (
+                    <div className="p-4 text-xs text-[#64748B] dark:text-[#A1A4B3]">Searching CRM records...</div>
+                  ) : searchResults.length === 0 ? (
+                    <div className="p-4 text-xs text-[#64748B] dark:text-[#A1A4B3]">
+                      No matching leads, customers, enquiries, bookings, or products.
+                    </div>
+                  ) : (
+                    <div className="divide-y divide-[#E5EAF2] dark:divide-[#30313D]">
+                      {searchResults.map((item, i) => (
+                        <button
+                          key={`${item.type}-${item.id}-${i}`}
+                          type="button"
+                          onClick={() => {
+                            setSearchOpen(false);
+                            setSearchQuery('');
+                            navigate(item.link);
+                          }}
+                          className="w-full px-4 py-2.5 text-left hover:bg-[#F4F7FC] dark:hover:bg-[#1D1E26] flex items-center justify-between gap-3 transition-colors"
+                        >
+                          <div className="min-w-0">
+                            <div className="text-xs font-semibold text-[#172B45] dark:text-[#F5F6FA] truncate">
+                              {item.title}
+                            </div>
+                            <div className="text-[11px] text-[#64748B] dark:text-[#A1A4B3] truncate">
+                              {item.subtitle}
+                            </div>
+                          </div>
+                          <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#6255F5]/10 dark:bg-[#7185FF]/15 text-[#6255F5] dark:text-[#7185FF] shrink-0">
+                            {item.type} · {item.code}
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* Right: Date, Quick Access, Customizer, Theme Toggle, Notifications, Profile */}
+          <div className="flex items-center gap-2 shrink-0">
+            <span className="hidden md:inline-block text-xs font-medium text-[#64748B] dark:text-[#A1A4B3] px-2">
+              {todayLabel}
+            </span>
+
+            {/* Quick Access Shortcuts */}
+            {QUICK_SHORTCUTS.length > 0 && (
+              <div className="relative" ref={quickAccessRef}>
+                <button
+                  type="button"
+                  onClick={() => setShowQuickAccess((v) => !v)}
+                  aria-label="Quick Access Shortcuts"
+                  title="Quick Access Shortcuts"
+                  className="p-2 rounded-xl border border-[#E5EAF2] dark:border-[#30313D] bg-[#F4F7FC] dark:bg-[#242530] text-[#172B45] dark:text-[#F5F6FA] hover:border-[#6255F5] dark:hover:border-[#7185FF] transition-colors"
+                >
+                  <Zap className="w-4 h-4 text-[#FF8A24]" />
+                </button>
+                {showQuickAccess && (
+                  <div className="absolute end-0 mt-2 w-72 bg-white dark:bg-[#1D1E26] border border-[#E5EAF2] dark:border-[#30313D] rounded-2xl shadow-2xl p-3 z-40">
+                    <div className="px-1 pb-2 mb-2 border-b border-[#E5EAF2] dark:border-[#30313D] flex items-center justify-between">
+                      <span className="font-heading font-bold text-xs text-[#172B45] dark:text-[#F5F6FA]">Quick Access</span>
+                      <span className="text-[10px] text-[#64748B]">Shortcuts</span>
+                    </div>
+                    <div className="grid grid-cols-2 gap-2">
+                      {QUICK_SHORTCUTS.map((sc) => {
+                        const Icon = sc.icon;
+                        return (
+                          <button
+                            key={sc.path}
+                            type="button"
+                            onClick={() => {
+                              setShowQuickAccess(false);
+                              navigate(sc.path);
+                            }}
+                            className="flex items-center gap-2 p-2 rounded-xl border border-[#E5EAF2] dark:border-[#30313D] hover:border-[#6255F5] dark:hover:border-[#7185FF] hover:bg-[#F4F7FC] dark:hover:bg-[#242530] text-left transition-colors"
+                          >
+                            <span className={`p-1.5 rounded-lg ${sc.color} shrink-0`}>
+                              <Icon className="w-3.5 h-3.5" />
+                            </span>
+                            <span className="text-xs font-semibold truncate">{sc.label}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* Interface Customizer Button */}
+            <button
+              type="button"
+              onClick={() => setShowCustomizer(true)}
+              aria-label="Customize Interface"
+              title="Customize Interface"
+              className="p-2 rounded-xl border border-[#E5EAF2] dark:border-[#30313D] bg-[#F4F7FC] dark:bg-[#242530] text-[#172B45] dark:text-[#F5F6FA] hover:border-[#6255F5] dark:hover:border-[#7185FF] transition-colors"
+            >
+              <SlidersHorizontal className="w-4 h-4 text-[#6255F5] dark:text-[#7185FF]" />
+            </button>
+
+            {/* Theme Switcher */}
+            <button
+              type="button"
+              onClick={toggleTheme}
+              aria-label={isDark ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
+              title={isDark ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
+              className="p-2 rounded-xl border border-[#E5EAF2] dark:border-[#30313D] bg-[#F4F7FC] dark:bg-[#242530] text-[#172B45] dark:text-[#F5F6FA] hover:border-[#6255F5] dark:hover:border-[#7185FF] transition-colors"
+            >
+              {isDark ? <Sun className="w-4 h-4 text-[#FF8A24]" /> : <Moon className="w-4 h-4 text-[#6255F5]" />}
+            </button>
+
+            {/* Notifications */}
+            <div className="relative" ref={notifRef}>
+              <button
+                type="button"
+                onClick={() => setShowNotifications((v) => !v)}
+                aria-label="Notifications"
+                className="relative p-2 rounded-xl border border-[#E5EAF2] dark:border-[#30313D] bg-[#F4F7FC] dark:bg-[#242530] text-[#172B45] dark:text-[#F5F6FA] hover:border-[#6255F5] dark:hover:border-[#7185FF] transition-colors"
+              >
+                <Bell className="w-4 h-4" />
+                {unreadCount > 0 && (
+                  <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-[#FF8A24] text-white text-[10px] font-bold flex items-center justify-center">
+                    {unreadCount > 99 ? '99+' : unreadCount}
+                  </span>
+                )}
+              </button>
+
+              {showNotifications && (
+                <div className="absolute right-0 mt-2 w-80 sm:w-96 bg-white dark:bg-[#1D1E26] border border-[#E5EAF2] dark:border-[#30313D] rounded-2xl shadow-2xl overflow-hidden z-40">
+                  <div className="px-4 py-3 border-b border-[#E5EAF2] dark:border-[#30313D] flex items-center justify-between">
+                    <div>
+                      <h4 className="font-heading font-bold text-sm text-[#172B45] dark:text-[#F5F6FA]">
+                        Notifications
+                      </h4>
+                      <p className="text-[11px] text-[#64748B] dark:text-[#A1A4B3]">
+                        {unreadCount} unread updates
+                      </p>
+                    </div>
+                    {unreadCount > 0 && (
+                      <button
+                        type="button"
+                        onClick={handleMarkAllRead}
+                        className="text-[11px] font-semibold text-[#6255F5] dark:text-[#7185FF] hover:underline inline-flex items-center gap-1"
+                      >
+                        <CheckCheck className="w-3.5 h-3.5" />
+                        <span>Mark all read</span>
+                      </button>
+                    )}
+                  </div>
+                  <div className="max-h-80 overflow-y-auto divide-y divide-[#E5EAF2] dark:divide-[#30313D]">
+                    {notifications.length === 0 ? (
+                      <div className="p-6 text-center text-xs text-[#64748B] dark:text-[#A1A4B3]">
+                        No notifications yet.
+                      </div>
+                    ) : (
+                      notifications.map((n) => (
+                        <button
+                          key={n.id || n._id}
+                          type="button"
+                          onClick={() => handleMarkNotificationRead(n)}
+                          className={`w-full px-4 py-3 text-left hover:bg-[#F4F7FC] dark:hover:bg-[#242530] transition-colors flex items-start gap-2.5 ${
+                            !n.isRead ? 'bg-blue-50/40 dark:bg-[#7185FF]/[0.06]' : ''
+                          }`}
+                        >
+                          <span
+                            className={`mt-1.5 w-2 h-2 rounded-full shrink-0 ${
+                              !n.isRead ? 'bg-[#FF8A24]' : 'bg-slate-300 dark:bg-slate-600'
+                            }`}
+                          />
+                          <div className="min-w-0 flex-1">
+                            <div className="text-xs font-semibold text-[#172B45] dark:text-[#F5F6FA]">
+                              {n.title}
+                            </div>
+                            <div className="text-[11px] text-[#64748B] dark:text-[#A1A4B3] line-clamp-2 mt-0.5">
+                              {n.message}
+                            </div>
+                            <div className="text-[10px] text-[#64748B] dark:text-[#A1A4B3] mt-1">
+                              {n.type} · {formatDate(n.createdAt, true)}
+                            </div>
+                          </div>
+                        </button>
+                      ))
+                    )}
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* Profile Menu */}
+            <div className="relative" ref={profileRef}>
+              <button
+                type="button"
+                onClick={() => setShowProfileMenu((v) => !v)}
+                className="flex items-center gap-2 pl-1.5 pr-2.5 py-1.5 rounded-xl border border-[#E5EAF2] dark:border-[#30313D] bg-[#F4F7FC] dark:bg-[#242530] hover:border-[#6255F5] dark:hover:border-[#7185FF] transition-colors"
+              >
+                <div className="w-7 h-7 rounded-lg bg-gradient-to-br from-[#6255F5] to-[#0757C8] text-white font-heading font-bold text-xs flex items-center justify-center">
+                  {(user?.name || 'A').charAt(0).toUpperCase()}
+                </div>
+                <div className="hidden sm:block text-left">
+                  <div className="text-xs font-semibold text-[#172B45] dark:text-[#F5F6FA] leading-none">
+                    {user?.name || 'Admin'}
+                  </div>
+                  <div className="text-[10px] text-[#64748B] dark:text-[#A1A4B3] leading-none mt-1">
+                    {user?.role || 'Super Admin'}
+                  </div>
+                </div>
+                <ChevronDown className="w-3.5 h-3.5 text-[#64748B] dark:text-[#A1A4B3]" />
+              </button>
+
+              {showProfileMenu && (
+                <div className="absolute right-0 mt-2 w-52 bg-white dark:bg-[#1D1E26] border border-[#E5EAF2] dark:border-[#30313D] rounded-2xl shadow-2xl py-1.5 z-40 text-xs">
+                  <div className="px-4 py-2 border-b border-[#E5EAF2] dark:border-[#30313D]">
+                    <div className="font-semibold text-[#172B45] dark:text-[#F5F6FA] truncate">
+                      {user?.name}
+                    </div>
+                    <div className="text-[11px] text-[#64748B] dark:text-[#A1A4B3] truncate">
+                      {user?.email}
+                    </div>
+                  </div>
+                  <Link
+                    to="/admin/settings/profile"
+                    className="block px-4 py-2 hover:bg-[#F4F7FC] dark:hover:bg-[#242530] text-[#172B45] dark:text-[#F5F6FA]"
+                  >
+                    Profile Settings
+                  </Link>
+                  <Link
+                    to="/admin/settings/company"
+                    className="block px-4 py-2 hover:bg-[#F4F7FC] dark:hover:bg-[#242530] text-[#172B45] dark:text-[#F5F6FA]"
+                  >
+                    Company Settings
+                  </Link>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowProfileMenu(false);
+                      setShowCustomizer(true);
+                    }}
+                    className="w-full text-left px-4 py-2 hover:bg-[#F4F7FC] dark:hover:bg-[#242530] text-[#172B45] dark:text-[#F5F6FA] flex items-center gap-2"
+                  >
+                    <SlidersHorizontal className="w-3.5 h-3.5 text-[#6255F5]" />
+                    <span>Customize Interface</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleLogout}
+                    className="w-full text-left px-4 py-2 text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-500/10 flex items-center gap-2 border-t border-[#E5EAF2] dark:border-[#30313D] mt-1 pt-2"
+                  >
+                    <LogOut className="w-3.5 h-3.5" />
+                    <span>Sign Out</span>
+                  </button>
+                </div>
+              )}
+            </div>
+          </div>
+        </header>
+        )}
+
+        {/* Page Content */}
+        <main className={`flex-1 p-4 sm:p-6 lg:p-7 w-full mx-auto ${prefs?.layout === 'compact' ? 'max-w-7xl' : 'max-w-[1600px]'}`}>
+          <ErrorBoundary key={location.pathname}>
+            {children || <Outlet />}
+          </ErrorBoundary>
+        </main>
+      </div>
+
+      {/* Interface Customizer Slide-Over Drawer */}
+      {showCustomizer && (
+        <div className="fixed inset-0 z-50 flex justify-end no-print">
+          <div className="fixed inset-0 bg-slate-950/40 backdrop-blur-xs" onClick={() => setShowCustomizer(false)} />
+          <div className="relative w-80 max-w-[90vw] h-full bg-white dark:bg-[#1D1E26] border-s border-[#E5EAF2] dark:border-[#30313D] shadow-2xl flex flex-col z-10">
+            <div className="px-5 py-4 border-b border-[#E5EAF2] dark:border-[#30313D] flex items-center justify-between">
+              <div>
+                <h3 className="font-heading font-bold text-sm">Customize Interface</h3>
+                <p className="text-[11px] text-[#64748B] dark:text-[#A1A4B3]">Saved automatically to your profile.</p>
+              </div>
+              <button type="button" onClick={() => setShowCustomizer(false)} className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-[#242530]">
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="flex-1 overflow-y-auto p-5 space-y-5 text-xs">
+              {/* Appearance */}
+              <div className="space-y-2">
+                <div className="font-bold uppercase tracking-wider text-[10px] text-[#64748B]">Appearance</div>
+                <div className="grid grid-cols-3 gap-2">
+                  {[
+                    { id: 'light', label: 'Light', icon: Sun },
+                    { id: 'dark', label: 'Dark', icon: Moon },
+                    { id: 'system', label: 'System', icon: Monitor }
+                  ].map((opt) => {
+                    const Icon = opt.icon;
+                    const active = prefs?.appearance === opt.id;
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => updatePreference('appearance', opt.id)}
+                        className={`p-2.5 rounded-xl border flex flex-col items-center gap-1.5 font-semibold transition-all ${
+                          active
+                            ? 'border-[#6255F5] bg-[#6255F5]/10 text-[#6255F5]'
+                            : 'border-[#E5EAF2] dark:border-[#30313D] hover:border-[#6255F5]/50'
+                        }`}
+                      >
+                        <Icon className="w-4 h-4" />
+                        <span>{opt.label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Theme */}
+              <div className="space-y-2">
+                <div className="font-bold uppercase tracking-wider text-[10px] text-[#64748B]">Theme Style</div>
+                <div className="grid grid-cols-3 gap-2">
+                  {[
+                    { id: 'default', label: 'Default' },
+                    { id: 'bordered', label: 'Bordered' },
+                    { id: 'semi-dark', label: 'Semi Dark' }
+                  ].map((opt) => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => updatePreference('theme', opt.id)}
+                      className={`py-2 px-2 rounded-xl border font-semibold transition-all ${
+                        prefs?.theme === opt.id
+                          ? 'border-[#6255F5] bg-[#6255F5]/10 text-[#6255F5]'
+                          : 'border-[#E5EAF2] dark:border-[#30313D] hover:border-[#6255F5]/50'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Navigation */}
+              <div className="space-y-2">
+                <div className="font-bold uppercase tracking-wider text-[10px] text-[#64748B]">Navigation Sidebar</div>
+                <div className="grid grid-cols-2 gap-2">
+                  {[
+                    { id: 'expanded', label: 'Expanded' },
+                    { id: 'collapsed', label: 'Collapsed' }
+                  ].map((opt) => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => updatePreference('navigation', opt.id)}
+                      className={`py-2 px-3 rounded-xl border font-semibold transition-all ${
+                        prefs?.navigation === opt.id
+                          ? 'border-[#6255F5] bg-[#6255F5]/10 text-[#6255F5]'
+                          : 'border-[#E5EAF2] dark:border-[#30313D] hover:border-[#6255F5]/50'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Navbar */}
+              <div className="space-y-2">
+                <div className="font-bold uppercase tracking-wider text-[10px] text-[#64748B]">Navbar Behavior</div>
+                <div className="grid grid-cols-3 gap-2">
+                  {[
+                    { id: 'sticky', label: 'Sticky' },
+                    { id: 'static', label: 'Static' },
+                    { id: 'hidden', label: 'Hidden' }
+                  ].map((opt) => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => updatePreference('navbar', opt.id)}
+                      className={`py-2 px-2 rounded-xl border font-semibold transition-all ${
+                        prefs?.navbar === opt.id
+                          ? 'border-[#6255F5] bg-[#6255F5]/10 text-[#6255F5]'
+                          : 'border-[#E5EAF2] dark:border-[#30313D] hover:border-[#6255F5]/50'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Content Layout */}
+              <div className="space-y-2">
+                <div className="font-bold uppercase tracking-wider text-[10px] text-[#64748B]">Content Layout</div>
+                <div className="grid grid-cols-2 gap-2">
+                  {[
+                    { id: 'wide', label: 'Wide (1600px)' },
+                    { id: 'compact', label: 'Compact' }
+                  ].map((opt) => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => updatePreference('layout', opt.id)}
+                      className={`py-2 px-3 rounded-xl border font-semibold transition-all ${
+                        prefs?.layout === opt.id
+                          ? 'border-[#6255F5] bg-[#6255F5]/10 text-[#6255F5]'
+                          : 'border-[#E5EAF2] dark:border-[#30313D] hover:border-[#6255F5]/50'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Direction */}
+              <div className="space-y-2">
+                <div className="font-bold uppercase tracking-wider text-[10px] text-[#64748B]">Reading Direction</div>
+                <div className="grid grid-cols-2 gap-2">
+                  {[
+                    { id: 'ltr', label: 'Left to Right (LTR)' },
+                    { id: 'rtl', label: 'Right to Left (RTL)' }
+                  ].map((opt) => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => updatePreference('direction', opt.id)}
+                      className={`py-2 px-2.5 rounded-xl border font-semibold transition-all ${
+                        prefs?.direction === opt.id
+                          ? 'border-[#6255F5] bg-[#6255F5]/10 text-[#6255F5]'
+                          : 'border-[#E5EAF2] dark:border-[#30313D] hover:border-[#6255F5]/50'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            <div className="p-4 border-t border-[#E5EAF2] dark:border-[#30313D] flex items-center justify-between gap-2">
+              <button
+                type="button"
+                onClick={resetPreferences}
+                className="px-3 py-2 rounded-xl border border-[#E5EAF2] dark:border-[#30313D] text-xs font-semibold inline-flex items-center gap-1.5 hover:bg-slate-50 dark:hover:bg-[#242530]"
+              >
+                <RotateCcw className="w-3.5 h-3.5" /> Reset Defaults
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowCustomizer(false)}
+                className="px-4 py-2 rounded-xl bg-[#6255F5] text-white text-xs font-semibold"
+              >
+                Done
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

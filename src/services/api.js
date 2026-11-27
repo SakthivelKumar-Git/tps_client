@@ -1,20 +1,16 @@
 import axios from 'axios';
-import { productsData } from '../data/productsData';
-import { brandsData } from '../data/brandsData';
-import { servicesData } from '../data/servicesData';
-import { companyData } from '../data/companyData';
 
 const API_BASE = import.meta.env.VITE_API_URL || '/api';
 
 const client = axios.create({
   baseURL: API_BASE,
+  withCredentials: true,
   headers: {
     'Content-Type': 'application/json'
   },
-  timeout: 6000
+  timeout: 12000
 });
 
-// Attach JWT token to requests if present
 client.interceptors.request.use((config) => {
   const token = localStorage.getItem('tps_token');
   if (token) {
@@ -23,240 +19,360 @@ client.interceptors.request.use((config) => {
   return config;
 });
 
-export const api = {
-  // Company
-  getCompany: async () => {
-    try {
-      const res = await client.get('/company');
-      return res.data.data;
-    } catch {
-      return companyData;
+let refreshingPromise = null;
+
+client.interceptors.response.use(
+  (response) => response,
+  async (error) => {
+    const original = error?.config;
+    if (
+      error?.response?.status === 401 &&
+      original &&
+      !original._retry &&
+      !String(original.url || '').includes('/auth/login') &&
+      !String(original.url || '').includes('/auth/refresh')
+    ) {
+      original._retry = true;
+      try {
+        if (!refreshingPromise) {
+          const rt = localStorage.getItem('tps_refresh_token');
+          refreshingPromise = axios
+            .post(`${API_BASE}/auth/refresh`, rt ? { refreshToken: rt } : {}, { withCredentials: true })
+            .finally(() => {
+              refreshingPromise = null;
+            });
+        }
+        const refreshRes = await refreshingPromise;
+        if (refreshRes?.data?.success && refreshRes.data.token) {
+          localStorage.setItem('tps_token', refreshRes.data.token);
+          if (refreshRes.data.refreshToken) {
+            localStorage.setItem('tps_refresh_token', refreshRes.data.refreshToken);
+          }
+          if (refreshRes.data.user) {
+            localStorage.setItem('tps_user', JSON.stringify(refreshRes.data.user));
+          }
+          original.headers.Authorization = `Bearer ${refreshRes.data.token}`;
+          return client(original);
+        }
+      } catch {
+        // Refresh failed -> fall through cleanly to redirect
+      }
     }
+
+    if (error?.response?.status === 401 && typeof window !== 'undefined') {
+      const p = window.location.pathname;
+      if (p.startsWith('/admin') && p !== '/admin/login') {
+        localStorage.removeItem('tps_token');
+        localStorage.removeItem('tps_refresh_token');
+        localStorage.removeItem('tps_user');
+        window.location.href = '/admin/login';
+      } else if (p.startsWith('/employee') && p !== '/employee/login') {
+        localStorage.removeItem('tps_token');
+        localStorage.removeItem('tps_refresh_token');
+        localStorage.removeItem('tps_user');
+        window.location.href = '/employee/login';
+      }
+    }
+    return Promise.reject(error);
+  }
+);
+
+export const api = {
+  // Public Company / Catalog (pure backend MongoDB APIs — no static/mock fallbacks)
+  getCompany: async () => {
+    const res = await client.get('/company');
+    return res.data.data;
   },
 
-  // Brands
   getBrands: async () => {
-    try {
-      const res = await client.get('/brands');
-      return res.data.data;
-    } catch {
-      return brandsData;
-    }
+    const res = await client.get('/brands');
+    return res.data.data || [];
   },
 
   getBrand: async (id) => {
-    try {
-      const res = await client.get(`/brands/${id}`);
-      return res.data.data;
-    } catch {
-      return brandsData.find(b => b.id === id || b.name.toLowerCase() === id.toLowerCase()) || null;
-    }
+    const res = await client.get(`/brands/${id}`);
+    return res.data.data;
   },
 
-  // Products
+  addBrand: async (data) => (await client.post('/brands', data)).data,
+  updateBrand: async (id, data) => (await client.put(`/brands/${id}`, data)).data,
+  deleteBrand: async (id) => (await client.delete(`/brands/${id}`)).data,
+
   getProducts: async (params = {}) => {
-    try {
-      const res = await client.get('/products', { params });
-      return res.data.data;
-    } catch {
-      let filtered = [...productsData];
-      if (params.category && params.category !== 'All') {
-        filtered = filtered.filter(p => p.category.toLowerCase() === params.category.toLowerCase());
-      }
-      if (params.brand && params.brand !== 'All') {
-        filtered = filtered.filter(p => p.brand.toLowerCase() === params.brand.toLowerCase());
-      }
-      if (params.search) {
-        const q = params.search.toLowerCase();
-        filtered = filtered.filter(p => 
-          p.name.toLowerCase().includes(q) ||
-          p.brand.toLowerCase().includes(q) ||
-          p.category.toLowerCase().includes(q) ||
-          p.shortDescription.toLowerCase().includes(q)
-        );
-      }
-      if (params.featured) {
-        filtered = filtered.filter(p => p.featured);
-      }
-      return filtered;
-    }
+    const res = await client.get('/products', { params });
+    return res.data.data || [];
   },
 
   getProduct: async (idOrSlug) => {
-    try {
-      const res = await client.get(`/products/${idOrSlug}`);
-      return res.data.data;
-    } catch {
-      return productsData.find(p => p.id === idOrSlug || p.slug === idOrSlug) || null;
-    }
+    const res = await client.get(`/products/${idOrSlug}`);
+    return res.data.data;
   },
 
-  addProduct: async (data) => {
-    const res = await client.post('/products', data);
-    return res.data;
-  },
+  addProduct: async (data) => (await client.post('/products', data)).data,
+  updateProduct: async (id, data) => (await client.put(`/products/${id}`, data)).data,
+  deleteProduct: async (id) => (await client.delete(`/products/${id}`)).data,
 
-  updateProduct: async (id, data) => {
-    const res = await client.put(`/products/${id}`, data);
-    return res.data;
-  },
-
-  deleteProduct: async (id) => {
-    const res = await client.delete(`/products/${id}`);
-    return res.data;
-  },
-
-  // Services
   getServices: async () => {
-    try {
-      const res = await client.get('/services');
-      return res.data.data;
-    } catch {
-      return servicesData;
-    }
+    const res = await client.get('/services');
+    return res.data.data || [];
   },
 
   getService: async (id) => {
-    try {
-      const res = await client.get(`/services/${id}`);
-      return res.data.data;
-    } catch {
-      return servicesData.find(s => s.id === id) || null;
-    }
+    const res = await client.get(`/services/${id}`);
+    return res.data.data;
   },
 
-  // Enquiries
+  // Public Website Submissions -> CRM Backend
   submitEnquiry: async (enquiryData) => {
-    try {
-      const res = await client.post('/enquiries', enquiryData);
-      return res.data;
-    } catch (err) {
-      // Local fallback success for uninterrupted UX if server offline
-      console.warn("API offline, falling back to local acknowledgment", err);
-      return {
-        success: true,
-        message: "Thank you! Your enquiry has been received. Our engineering team will contact you shortly.",
-        data: { ...enquiryData, id: 'enq-local-' + Date.now(), createdAt: new Date().toISOString() }
-      };
-    }
-  },
-
-  getEnquiries: async (status) => {
-    const res = await client.get('/enquiries', { params: { status } });
-    return res.data.data;
-  },
-
-  updateEnquiryStatus: async (id, status, notes) => {
-    const res = await client.patch(`/enquiries/${id}`, { status, notes });
+    const res = await client.post('/enquiries', enquiryData);
     return res.data;
   },
 
-  deleteEnquiry: async (id) => {
-    const res = await client.delete(`/enquiries/${id}`);
-    return res.data;
-  },
-
-  // Service Requests
   bookService: async (serviceData) => {
-    try {
-      const res = await client.post('/service-requests', serviceData);
-      return res.data;
-    } catch (err) {
-      console.warn("API offline, falling back to local booking acknowledgment", err);
-      return {
-        success: true,
-        message: "Service request registered successfully. Our certified technician will contact you.",
-        data: { ...serviceData, id: 'srv-local-' + Date.now(), createdAt: new Date().toISOString() }
-      };
-    }
-  },
-
-  getServiceRequests: async (status) => {
-    const res = await client.get('/service-requests', { params: { status } });
-    return res.data.data;
-  },
-
-  updateServiceRequestStatus: async (id, status, internalNotes) => {
-    const res = await client.patch(`/service-requests/${id}`, { status, internalNotes });
+    const isFormData = typeof FormData !== 'undefined' && serviceData instanceof FormData;
+    const res = await client.post(
+      '/service-enquiries',
+      serviceData,
+      isFormData ? { headers: { 'Content-Type': 'multipart/form-data' } } : undefined
+    );
     return res.data;
   },
 
-  // Admin Auth
-  login: async (username, password) => {
+  // Auth
+  login: async (username, password, rememberMe = false) => {
     try {
       const res = await client.post('/auth/login', {
         email: username,
         username,
-        password
+        password,
+        rememberMe
       });
       return res.data;
     } catch (error) {
-      // If server responded with an auth error (e.g. 401), propagate the message
-      if (error.response) {
-        throw error.response.data?.message || 'Invalid email or password';
+      if (error.response?.data?.message) {
+        throw error.response.data.message;
       }
-      // Network fallback only when backend server is unreachable
-      const normalized = (username || '').trim().toLowerCase();
-      if (normalized === 'sakthi@gmail.com' && password === 'Admin@123') {
-        return {
-          success: true,
-          token: 'demo-jwt-token-truepower-' + Date.now(),
-          user: {
-            username: 'sakthi@gmail.com',
-            name: 'Sakthi',
-            role: 'admin',
-            email: 'sakthi@gmail.com'
-          }
-        };
-      }
-      throw 'Cannot reach backend server and offline credentials did not match.';
+      throw 'Unable to reach authentication server. Please ensure the backend server is running.';
     }
   },
 
-  getAdminStats: async () => {
-    try {
-      const res = await client.get('/admin/stats');
-      return res.data.data;
-    } catch {
-      return {
-        totalProducts: productsData.length,
-        totalBrands: brandsData.length,
-        totalEnquiries: 14,
-        newEnquiries: 4,
-        totalServiceRequests: 9,
-        pendingServices: 3,
-        recentEnquiries: [
-          {
-            id: "enq-101",
-            name: "Senthil Kumar",
-            phone: "98421 54321",
-            category: "Pressure Pumps",
-            brand: "GRUNDFOS",
-            status: "Contacted",
-            createdAt: new Date().toISOString()
-          },
-          {
-            id: "enq-102",
-            name: "Dr. K. Rajasekaran",
-            phone: "94432 11987",
-            category: "Water Softeners",
-            brand: "3M",
-            status: "New",
-            createdAt: new Date().toISOString()
-          }
-        ],
-        recentServiceRequests: [
-          {
-            id: "srv-201",
-            customerName: "Murugesan Textile Mills",
-            phone: "98940 76543",
-            serviceRequired: "Pump Motor Servicing",
-            brand: "KOEL Electric",
-            status: "In Progress",
-            createdAt: new Date().toISOString()
-          }
-        ]
-      };
-    }
-  }
+  logout: async (refreshToken) => (await client.post('/auth/logout', refreshToken ? { refreshToken } : {})).data,
+  refreshSession: async (refreshToken) => (await client.post('/auth/refresh', refreshToken ? { refreshToken } : {})).data,
+  getMe: async () => (await client.get('/auth/me')).data,
+  changePassword: async (data) => (await client.post('/auth/change-password', data)).data,
+  updateProfile: async (data) => (await client.put('/auth/profile', data)).data,
+
+  // Dashboard & Global Search
+  getDashboardSummary: async (params = {}) => (await client.get('/dashboard/summary', { params })).data.data,
+  getRoleDashboardSummary: async () => (await client.get('/dashboard/role-summary')).data,
+  getDashboardLeads: async (params = {}) => (await client.get('/dashboard/leads', { params })).data.data,
+  getDashboardServices: async (params = {}) => (await client.get('/dashboard/services', { params })).data.data,
+  getDashboardFollowups: async () => (await client.get('/dashboard/followups')).data.data,
+  globalSearch: async (q) => (await client.get('/search', { params: { q } })).data.data,
+
+  // Leads
+  getLeads: async (params = {}) => (await client.get('/leads', { params })).data,
+  getLead: async (id) => (await client.get(`/leads/${id}`)).data.data,
+  createLead: async (data) => (await client.post('/leads', data)).data,
+  updateLead: async (id, data) => (await client.put(`/leads/${id}`, data)).data,
+  deleteLead: async (id) => (await client.delete(`/leads/${id}`)).data,
+  addLeadNote: async (id, text) => (await client.post(`/leads/${id}/notes`, { text })).data,
+  addLeadCommunication: async (id, data) => (await client.post(`/leads/${id}/communications`, data)).data,
+  convertLead: async (id, data = {}) => (await client.post(`/leads/${id}/convert`, data)).data,
+
+  // Customers
+  lookupCustomerByPhone: async (phone) => (await client.get('/customers/lookup-phone', { params: { phone } })).data,
+  getCustomers: async (params = {}) => (await client.get('/customers', { params })).data,
+  getCustomer: async (id) => (await client.get(`/customers/${id}`)).data.data,
+  createCustomer: async (data) => (await client.post('/customers', data)).data,
+  updateCustomer: async (id, data) => (await client.put(`/customers/${id}`, data)).data,
+  deleteCustomer: async (id) => (await client.delete(`/customers/${id}`)).data,
+  addCustomerProduct: async (id, data) => (await client.post(`/customers/${id}/products`, data)).data,
+  addCustomerNote: async (id, text) => (await client.post(`/customers/${id}/notes`, { text })).data,
+
+  // Service Enquiries
+  getServiceEnquiries: async (params = {}) => (await client.get('/service-enquiries', { params })).data,
+  getServiceEnquiry: async (id) => (await client.get(`/service-enquiries/${id}`)).data.data,
+  createServiceEnquiry: async (data) => {
+    const isFormData = typeof FormData !== 'undefined' && data instanceof FormData;
+    return (
+      await client.post(
+        '/service-enquiries',
+        data,
+        isFormData ? { headers: { 'Content-Type': 'multipart/form-data' } } : undefined
+      )
+    ).data;
+  },
+  updateServiceEnquiry: async (id, data) => (await client.patch(`/service-enquiries/${id}`, data)).data,
+  updateServiceEnquiryApproval: async (id, data) => (await client.patch(`/service-enquiries/${id}/approval`, data)).data,
+  uploadServiceEnquiryReceipt: async (id, payload) => {
+    const isFormData = typeof FormData !== 'undefined' && payload instanceof FormData;
+    return (
+      await client.post(
+        `/service-enquiries/${id}/receipt`,
+        payload,
+        isFormData ? { headers: { 'Content-Type': 'multipart/form-data' } } : undefined
+      )
+    ).data;
+  },
+  addServiceEnquiryNote: async (id, text) => (await client.post(`/service-enquiries/${id}/notes`, { text })).data,
+  deleteServiceEnquiry: async (id) => (await client.delete(`/service-enquiries/${id}`)).data,
+
+  // Service Bookings
+  getServiceBookings: async (params = {}) => (await client.get('/service-bookings', { params })).data,
+  createServiceBooking: async (data) => (await client.post('/service-bookings', data)).data,
+  updateServiceBooking: async (id, data) => (await client.put(`/service-bookings/${id}`, data)).data,
+  deleteServiceBooking: async (id) => (await client.delete(`/service-bookings/${id}`)).data,
+
+  // Service Records
+  getServiceRecords: async (params = {}) => (await client.get('/service-records', { params })).data,
+  createServiceRecord: async (data) => (await client.post('/service-records', data)).data,
+  updateServiceRecord: async (id, data) => (await client.put(`/service-records/${id}`, data)).data,
+  deleteServiceRecord: async (id) => (await client.delete(`/service-records/${id}`)).data,
+
+  // Follow-ups
+  getFollowUps: async (params = {}) => (await client.get('/followups', { params })).data,
+  createFollowUp: async (data) => (await client.post('/followups', data)).data,
+  updateFollowUp: async (id, data) => (await client.put(`/followups/${id}`, data)).data,
+  deleteFollowUp: async (id) => (await client.delete(`/followups/${id}`)).data,
+
+  // Warranties & AMC
+  getWarranties: async (params = {}) => (await client.get('/warranties', { params })).data,
+  createWarranty: async (data) => (await client.post('/warranties', data)).data,
+  updateWarranty: async (id, data) => (await client.put(`/warranties/${id}`, data)).data,
+  deleteWarranty: async (id) => (await client.delete(`/warranties/${id}`)).data,
+
+  getAmcs: async (params = {}) => (await client.get('/amc', { params })).data,
+  createAmc: async (data) => (await client.post('/amc', data)).data,
+  updateAmc: async (id, data) => (await client.put(`/amc/${id}`, data)).data,
+  renewAmc: async (id, data) => (await client.post(`/amc/${id}/renew`, data)).data,
+  deleteAmc: async (id) => (await client.delete(`/amc/${id}`)).data,
+
+  // Dealers & Employees
+  getDealers: async (params = {}) => (await client.get('/dealers', { params })).data,
+  getDealerHistory: async (id) => (await client.get(`/dealers/${id}/history`)).data.data,
+  createDealer: async (data) => (await client.post('/dealers', data)).data,
+  updateDealer: async (id, data) => (await client.put(`/dealers/${id}`, data)).data,
+  deleteDealer: async (id) => (await client.delete(`/dealers/${id}`)).data,
+
+  getEmployees: async (params = {}) => (await client.get('/employees', { params })).data,
+  getEmployeeTasks: async (id) => (await client.get(`/employees/${id}/tasks`)).data.data,
+  createEmployee: async (data) => (await client.post('/employees', data)).data,
+  updateEmployee: async (id, data) => (await client.put(`/employees/${id}`, data)).data,
+  toggleEmployeeStatus: async (id, status) => (await client.patch(`/employees/${id}/status`, { status })).data,
+  resetEmployeePassword: async (id, newPassword) => (await client.post(`/employees/${id}/reset-password`, { newPassword })).data,
+  deleteEmployee: async (id) => (await client.delete(`/employees/${id}`)).data,
+
+  // Master Data
+  getMasterDropdowns: async () => (await client.get('/master/dropdowns')).data.data,
+  getMasterList: async (resource) => (await client.get(`/master/${resource}`)).data.data,
+  getSubcategories: async () => (await client.get('/master/subcategories')).data.data,
+  bulkImportProducts: async (products) => (await client.post('/products/bulk-import', { products })).data,
+  createMasterItem: async (resource, data) => (await client.post(`/master/${resource}`, data)).data,
+  updateMasterItem: async (resource, id, data) => (await client.put(`/master/${resource}/${id}`, data)).data,
+  deleteMasterItem: async (resource, id) => (await client.delete(`/master/${resource}/${id}`)).data,
+
+  // Reports, Notifications, Settings
+  getReport: async (type, params = {}) => (await client.get(`/reports/${type}`, { params })).data.data,
+  getNotifications: async () => (await client.get('/notifications')).data,
+  getNotificationPreferences: async () => (await client.get('/notifications/preferences')).data.data,
+  updateNotificationPreferences: async (data) => (await client.put('/notifications/preferences', data)).data,
+  subscribePushNotification: async (data) => (await client.post('/notifications/push-subscribe', data)).data,
+  runNotificationSweep: async () => (await client.post('/notifications/sweep')).data,
+  markNotificationRead: async (id) => (await client.patch(`/notifications/${id}/read`)).data,
+  markAllNotificationsRead: async () => (await client.patch('/notifications/read-all')).data,
+  getCompanySettings: async () => (await client.get('/settings/company')).data.data,
+  updateCompanySettings: async (data) => (await client.put('/settings/company', data)).data,
+  getUsers: async () => (await client.get('/settings/users')).data.data,
+  createUser: async (data) => (await client.post('/settings/users', data)).data,
+  updateUser: async (id, data) => (await client.put(`/settings/users/${id}`, data)).data,
+  deleteUser: async (id) => (await client.delete(`/settings/users/${id}`)).data,
+  getRoles: async () => (await client.get('/settings/roles')).data.data,
+  updateRole: async (id, data) => (await client.put(`/settings/roles/${id}`, data)).data,
+  getActivityLogs: async () => (await client.get('/activity-logs')).data.data,
+
+  // Enterprise RBAC Management (/api/rbac)
+  getRbacPermissions: async () => (await client.get('/rbac/permissions')).data.data,
+  getRbacRoles: async () => (await client.get('/rbac/roles')).data.data,
+  updateRbacRole: async (id, data) => (await client.put(`/rbac/roles/${id}`, data)).data,
+  getRbacUsers: async (params = {}) => (await client.get('/rbac/users', { params })).data,
+  createRbacUser: async (data) => (await client.post('/rbac/users', data)).data,
+  updateRbacUser: async (id, data) => (await client.put(`/rbac/users/${id}`, data)).data,
+  toggleRbacUserStatus: async (id, isActive) => (await client.patch(`/rbac/users/${id}/status`, { isActive })).data,
+  resetRbacUserPassword: async (id, newPassword, requireChange = true) =>
+    (await client.post(`/rbac/users/${id}/reset-password`, { newPassword, requireChange })).data,
+  getUserAccessConfig: async (id) => (await client.get(`/rbac/users/${id}/access`)).data.data,
+  saveUserAccessConfig: async (id, data) => (await client.put(`/rbac/users/${id}/access`, data)).data,
+  resetUserAccessDefaults: async (id) => (await client.post(`/rbac/users/${id}/access/reset`)).data,
+
+  // HRMS & Employee Portal (/api/hrms)
+  getEmployeeDashboard: async () => (await client.get('/hrms/employee-dashboard')).data.data,
+  getMyServices: async () => (await client.get('/hrms/my-services')).data.data,
+  updateMyServiceProgress: async (id, payload) => {
+    const isFormData = typeof FormData !== 'undefined' && payload instanceof FormData;
+    return (
+      await client.patch(
+        `/hrms/my-services/${id}/progress`,
+        payload,
+        isFormData ? { headers: { 'Content-Type': 'multipart/form-data' } } : undefined
+      )
+    ).data;
+  },
+  getAttendanceToday: async (params = {}) => (await client.get('/hrms/attendance/today', { params })).data.data,
+  checkInAttendance: async (data = {}) => (await client.post('/hrms/attendance/check-in', data)).data,
+  checkOutAttendance: async (data = {}) => (await client.post('/hrms/attendance/check-out', data)).data,
+  getAttendanceList: async (params = {}) => (await client.get('/hrms/attendance', { params })).data,
+  getMySalary: async () => (await client.get('/hrms/salary/me')).data.data,
+  getPayrollList: async (params = {}) => (await client.get('/hrms/payroll', { params })).data.data,
+  savePayrollRecord: async (data) => (await client.post('/hrms/payroll', data)).data,
+  getPayslips: async () => (await client.get('/hrms/payslips')).data.data,
+  getPayslipById: async (id) => (await client.get(`/hrms/payslips/${id}`)).data.data,
+  generatePayslip: async (payrollId) => (await client.post('/hrms/payslips/generate', { payrollId })).data,
+  getExpenseCategories: async () => (await client.get('/hrms/expense-categories')).data.data,
+  createExpenseCategory: async (data) => (await client.post('/hrms/expense-categories', data)).data,
+  updateExpenseCategory: async (id, data) => (await client.put(`/hrms/expense-categories/${id}`, data)).data,
+  getExpenseDashboard: async (params = {}) => (await client.get('/hrms/expense-dashboard', { params })).data.data,
+  getExpenses: async (params = {}) => (await client.get('/hrms/expenses', { params })).data.data,
+  getExpenseHistory: async (id) => (await client.get(`/hrms/expenses/${id}/history`)).data.data,
+  submitExpense: async (payload) => {
+    const isFormData = typeof FormData !== 'undefined' && payload instanceof FormData;
+    return (
+      await client.post(
+        '/hrms/expenses',
+        payload,
+        isFormData ? { headers: { 'Content-Type': 'multipart/form-data' } } : undefined
+      )
+    ).data;
+  },
+  updateExpense: async (id, payload) => {
+    const isFormData = typeof FormData !== 'undefined' && payload instanceof FormData;
+    return (
+      await client.put(
+        `/hrms/expenses/${id}`,
+        payload,
+        isFormData ? { headers: { 'Content-Type': 'multipart/form-data' } } : undefined
+      )
+    ).data;
+  },
+  decideExpense: async (id, data) => (await client.patch(`/hrms/expenses/${id}/decision`, data)).data,
+  deleteExpense: async (id) => (await client.delete(`/hrms/expenses/${id}`)).data,
+  getExpenseSettings: async () => (await client.get('/hrms/expense-settings')).data.data,
+  updateExpenseSettings: async (data) => (await client.put('/hrms/expense-settings', data)).data,
+  getFinancialSummary: async () => (await client.get('/hrms/financial-summary')).data.data,
+
+  // Auth — Forgot/Reset Password & UI Preferences
+  forgotPassword: async (email) => (await client.post('/auth/forgot-password', { email })).data,
+  resetPassword: async (token, newPassword) => (await client.post('/auth/reset-password', { token, newPassword })).data,
+  updateUiPreferences: async (prefs) => (await client.put('/auth/preferences', prefs)).data,
+
+  // RBAC — Custom Roles
+  createRbacRole: async (data) => (await client.post('/rbac/roles', data)).data,
+  deleteRbacRole: async (id) => (await client.delete(`/rbac/roles/${id}`)).data,
+
+  // System Admin & Diagnostics (/api/system)
+  getSystemHealth: async () => (await client.get('/system/health')).data.data,
+  getSystemLogs: async (params = {}) => (await client.get('/system/logs', { params })).data,
+  getSystemConfig: async () => (await client.get('/system/config')).data.data,
+  updateSystemConfig: async (data) => (await client.put('/system/config', data)).data,
+  sendTestNotification: async () => (await client.post('/system/test-notification')).data
 };

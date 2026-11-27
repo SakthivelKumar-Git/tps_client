@@ -1,9 +1,11 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { X, Send, CheckCircle, AlertCircle, Phone, MessageSquare } from 'lucide-react';
 import { api } from '../services/api';
-import { companyData } from '../data/companyData';
+import { useCompany } from '../context/CompanyContext';
 
 export default function ProductEnquiryModal({ product, isOpen, onClose }) {
+  const { company: companyData } = useCompany();
+  const [submissionToken, setSubmissionToken] = useState('');
   const [formData, setFormData] = useState({
     name: '',
     phone: '',
@@ -16,10 +18,27 @@ export default function ProductEnquiryModal({ product, isOpen, onClose }) {
   const [success, setSuccess] = useState(false);
   const [error, setError] = useState('');
 
+  useEffect(() => {
+    if (isOpen) {
+      setSuccess(false);
+      setError('');
+      setSubmissionToken(`enq-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`);
+      setFormData((prev) => ({
+        ...prev,
+        message: product
+          ? `I am interested in ${product.name} (${product.brand} - ${product.category}). Please share formal quotation, warranty details, and site visit schedule.`
+          : '',
+        category: product?.category || 'General Enquiry',
+        brand: product?.brand || 'General'
+      }));
+    }
+  }, [isOpen, product]);
+
   if (!isOpen) return null;
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (submitting) return;
     if (!formData.name.trim() || !formData.phone.trim()) {
       setError('Please provide your name and phone number.');
       return;
@@ -29,7 +48,9 @@ export default function ProductEnquiryModal({ product, isOpen, onClose }) {
     try {
       const res = await api.submitEnquiry({
         ...formData,
-        subject: `Enquiry: ${product?.name || formData.category}`
+        product: product?.name || '',
+        subject: `Enquiry: ${product?.name || formData.category}`,
+        submissionToken
       });
       if (res.success) {
         setSuccess(true);

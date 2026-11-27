@@ -1,20 +1,11 @@
-import React, { useState, useEffect } from 'react';
+import React from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight } from 'lucide-react';
 import { Reveal, StaggerContainer, StaggerItem } from './MotionPrimitives';
-import { brandsData } from '../data/brandsData';
-import { api } from '../services/api';
+import { useCompany } from '../context/CompanyContext';
 
 export default function BrandMarquee() {
-  const [brands, setBrands] = useState(brandsData);
-
-  useEffect(() => {
-    api.getBrands()
-      .then((list) => {
-        if (Array.isArray(list) && list.length > 0) setBrands(list);
-      })
-      .catch(() => {});
-  }, []);
+  const { brands, loading } = useCompany();
 
   return (
     <section className="py-20 bg-white border-y border-slate-100">

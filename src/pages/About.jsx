@@ -3,10 +3,10 @@ import { Link } from 'react-router-dom';
 import { CheckCircle2, ArrowRight } from 'lucide-react';
 import EngineeringBackground from '../components/EngineeringBackground';
 import { Reveal, StaggerContainer, StaggerItem } from '../components/MotionPrimitives';
-import { companyData } from '../data/companyData';
-import { brandsData } from '../data/brandsData';
+import { useCompany } from '../context/CompanyContext';
 
 export default function About() {
+  const { company: companyData, brands: brandsData } = useCompany();
   return (
     <div className="bg-white">
       {/* Header */}

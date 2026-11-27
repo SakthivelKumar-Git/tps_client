@@ -2,11 +2,11 @@ import React from 'react';
 import { Link } from 'react-router-dom';
 import { Phone, Mail, MapPin, ArrowUpRight, MessageSquare } from 'lucide-react';
 import EngineeringBackground from './EngineeringBackground';
-import { companyData } from '../data/companyData';
-import { brandsData } from '../data/brandsData';
+import { useCompany } from '../context/CompanyContext';
 
 export default function Footer() {
   const currentYear = new Date().getFullYear();
+  const { company: companyData, brands: brandsData } = useCompany();
 
   return (
     <footer className="relative bg-brand-navy text-slate-300 pt-16 pb-8 overflow-hidden border-t border-brand-blue/20">
@@ -14,13 +14,13 @@ export default function Footer() {
 
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-12 gap-10 pb-12 border-b border-white/10">
-          {/* Column 1: Company Profile & Logo */}
+          {/* Column 1: Company Profile & Transparent Logo */}
           <div className="lg:col-span-4 space-y-4">
-            <Link to="/" className="inline-block bg-white px-3.5 py-2 rounded-xl shadow-sm">
+            <Link to="/" className="inline-block focus:outline-none">
               <img
-                src="/assets/images/tps-logo.jpg"
+                src="/assets/images/tps-logo.png"
                 alt="TRUE POWER SOLUTIONS"
-                className="h-10 w-auto object-contain"
+                className="h-12 w-auto object-contain drop-shadow-md"
               />
             </Link>
 
@@ -93,24 +93,32 @@ export default function Footer() {
             <div className="flex items-start space-x-2.5">
               <MapPin className="w-4 h-4 text-brand-orange shrink-0 mt-0.5" />
               <div className="leading-relaxed">
-                <p className="text-white font-medium">
-                  {companyData.officeAddress.doorNo}, {companyData.officeAddress.street}
-                </p>
-                <p className="text-slate-300">
-                  {companyData.officeAddress.landmark}, {companyData.officeAddress.area},
-                </p>
-                <p className="text-slate-300">
-                  {companyData.officeAddress.city} – {companyData.officeAddress.pincode}, {companyData.officeAddress.state}.
-                </p>
-                <a
-                  href={companyData.googleMaps.directionsUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center space-x-1 text-brand-bright hover:text-white mt-1.5 font-medium transition-colors"
-                >
-                  <span>Google Maps</span>
-                  <ArrowUpRight className="w-3 h-3" />
-                </a>
+                {companyData.officeAddress?.doorNo ? (
+                  <>
+                    <p className="text-white font-medium">
+                      {companyData.officeAddress.doorNo}, {companyData.officeAddress.street}
+                    </p>
+                    <p className="text-slate-300">
+                      {companyData.officeAddress.landmark}, {companyData.officeAddress.area},
+                    </p>
+                    <p className="text-slate-300">
+                      {companyData.officeAddress.city} – {companyData.officeAddress.pincode}, {companyData.officeAddress.state}.
+                    </p>
+                  </>
+                ) : (
+                  <p className="text-slate-300">{companyData.address || '—'}</p>
+                )}
+                {companyData.googleMaps?.directionsUrl && (
+                  <a
+                    href={companyData.googleMaps.directionsUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center space-x-1 text-brand-bright hover:text-white mt-1.5 font-medium transition-colors"
+                  >
+                    <span>Google Maps</span>
+                    <ArrowUpRight className="w-3 h-3" />
+                  </a>
+                )}
               </div>
             </div>
 

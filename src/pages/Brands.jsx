@@ -1,21 +1,12 @@
-import React, { useState, useEffect } from 'react';
+import React from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight } from 'lucide-react';
 import EngineeringBackground from '../components/EngineeringBackground';
 import { Reveal, StaggerContainer, StaggerItem } from '../components/MotionPrimitives';
-import { brandsData } from '../data/brandsData';
-import { api } from '../services/api';
+import { useCompany } from '../context/CompanyContext';
 
 export default function Brands() {
-  const [brands, setBrands] = useState(brandsData);
-
-  useEffect(() => {
-    api.getBrands()
-      .then((brs) => {
-        if (Array.isArray(brs) && brs.length > 0) setBrands(brs);
-      })
-      .catch(() => {});
-  }, []);
+  const { brands } = useCompany();
 
   return (
     <div className="bg-white">

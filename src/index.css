@@ -26,9 +26,10 @@
 /* Minimal Scrollbar */
 ::-webkit-scrollbar {
   width: 7px;
+  height: 7px;
 }
 ::-webkit-scrollbar-track {
-  background: #F4F8FC;
+  background: #F4F7FC;
 }
 ::-webkit-scrollbar-thumb {
   background: #CBD5E1;
@@ -36,6 +37,16 @@
 }
 ::-webkit-scrollbar-thumb:hover {
   background: #0757C8;
+}
+
+.dark ::-webkit-scrollbar-track {
+  background: #111218;
+}
+.dark ::-webkit-scrollbar-thumb {
+  background: #30313D;
+}
+.dark ::-webkit-scrollbar-thumb:hover {
+  background: #7185FF;
 }
 
 /* Subtle engineering dot grid */
@@ -58,4 +69,30 @@
 .scrollbar-none {
   -ms-overflow-style: none;
   scrollbar-width: none;
+}
+
+/* Print Styles for Service & CRM Reports */
+@media print {
+  .no-print {
+    display: none !important;
+  }
+  body {
+    background: #FFFFFF !important;
+    color: #000000 !important;
+  }
+}
+
+/* CRM Interface Theme Variants */
+[data-crm-theme='bordered'] .crm-card {
+  box-shadow: none !important;
+  border-width: 1.5px !important;
+  border-color: #CBD5E1 !important;
+}
+.dark[data-crm-theme='bordered'] .crm-card {
+  border-color: #3F4254 !important;
+}
+
+[data-crm-theme='semi-dark'] .crm-sidebar {
+  background-color: #131624 !important;
+  border-color: #262A3E !important;
 }

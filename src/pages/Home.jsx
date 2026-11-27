@@ -8,21 +8,21 @@ import BrandMarquee from '../components/BrandMarquee';
 import ServiceCard from '../components/ServiceCard';
 import ServiceBookingModal from '../components/ServiceBookingModal';
 import { Reveal, StaggerContainer, StaggerItem } from '../components/MotionPrimitives';
-import { companyData } from '../data/companyData';
-import { servicesData } from '../data/servicesData';
+import { useCompany } from '../context/CompanyContext';
 import { api } from '../services/api';
 
 const HERO_EASE = [0.22, 1, 0.36, 1];
 
 export default function Home() {
-  const [services, setServices] = useState(servicesData);
+  const { company: companyData } = useCompany();
+  const [services, setServices] = useState([]);
   const [selectedService, setSelectedService] = useState(null);
   const [isServiceModalOpen, setIsServiceModalOpen] = useState(false);
 
   useEffect(() => {
     api.getServices()
       .then((srvs) => {
-        if (Array.isArray(srvs) && srvs.length > 0) setServices(srvs);
+        if (Array.isArray(srvs)) setServices(srvs);
       })
       .catch(() => {});
   }, []);

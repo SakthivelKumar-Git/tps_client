@@ -1,9 +1,10 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight, MessageSquare } from 'lucide-react';
-import { companyData } from '../data/companyData';
+import { useCompany } from '../context/CompanyContext';
 
 export default function ProductCard({ product, onQuickEnquire }) {
+  const { company: companyData } = useCompany();
   const whatsappProductMessage = `Hello True Power Solutions, I am interested in the ${product.name} (${product.brand} - ${product.category}). Please share pricing, availability, and technical installation details.`;
 
   return (

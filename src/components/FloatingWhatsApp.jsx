@@ -1,9 +1,10 @@
 import React from 'react';
 import { MessageSquare, PhoneCall } from 'lucide-react';
-import { companyData } from '../data/companyData';
+import { useCompany } from '../context/CompanyContext';
 
 export default function FloatingWhatsApp() {
-  const whatsappUrl = `https://wa.me/${companyData.whatsapp.number}?text=${encodeURIComponent(companyData.whatsapp.defaultMessage)}`;
+  const { company: companyData } = useCompany();
+  const whatsappUrl = `https://wa.me/${companyData.whatsapp.number}?text=${encodeURIComponent(companyData.whatsapp.defaultMessage || 'Hello True Power Solutions, I would like to enquire about your products and services.')}`;
 
   return (
     <div className="fixed bottom-6 right-6 z-50 flex flex-col items-end space-y-3">

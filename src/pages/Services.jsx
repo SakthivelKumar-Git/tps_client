@@ -4,12 +4,12 @@ import ServiceCard from '../components/ServiceCard';
 import ServiceBookingModal from '../components/ServiceBookingModal';
 import EngineeringBackground from '../components/EngineeringBackground';
 import { Reveal, StaggerContainer, StaggerItem } from '../components/MotionPrimitives';
-import { servicesData } from '../data/servicesData';
-import { companyData } from '../data/companyData';
+import { useCompany } from '../context/CompanyContext';
 import { api } from '../services/api';
 
 export default function Services() {
-  const [services, setServices] = useState(servicesData);
+  const { company: companyData } = useCompany();
+  const [services, setServices] = useState([]);
   const [selectedService, setSelectedService] = useState(null);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [activeCategory, setActiveCategory] = useState('All');
@@ -17,7 +17,7 @@ export default function Services() {
   useEffect(() => {
     api.getServices()
       .then((srvs) => {
-        if (Array.isArray(srvs) && srvs.length > 0) setServices(srvs);
+        if (Array.isArray(srvs)) setServices(srvs);
       })
       .catch(() => {});
   }, []);

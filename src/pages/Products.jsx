@@ -5,14 +5,16 @@ import ProductCard from '../components/ProductCard';
 import ProductEnquiryModal from '../components/ProductEnquiryModal';
 import EngineeringBackground from '../components/EngineeringBackground';
 import { Reveal, StaggerContainer, StaggerItem } from '../components/MotionPrimitives';
-import { productsData } from '../data/productsData';
-import { brandsData } from '../data/brandsData';
+import CustomSelect from '../components/admin/CustomSelect';
+import { useCompany } from '../context/CompanyContext';
 import { api } from '../services/api';
 
 export default function Products() {
+  const { brands: contextBrands } = useCompany();
   const [searchParams, setSearchParams] = useSearchParams();
-  const [products, setProducts] = useState(productsData);
-  const [brandsList, setBrandsList] = useState(brandsData);
+  const [products, setProducts] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [brandsList, setBrandsList] = useState(contextBrands || []);
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState(searchParams.get('category') || 'All');
   const [selectedBrand, setSelectedBrand] = useState(searchParams.get('brand') || 'All');
@@ -20,12 +22,14 @@ export default function Products() {
   const [isModalOpen, setIsModalOpen] = useState(false);
 
   useEffect(() => {
+    setLoading(true);
     Promise.all([api.getProducts(), api.getBrands()])
       .then(([prods, brs]) => {
-        if (Array.isArray(prods) && prods.length > 0) setProducts(prods);
-        if (Array.isArray(brs) && brs.length > 0) setBrandsList(brs);
+        if (Array.isArray(prods)) setProducts(prods);
+        if (Array.isArray(brs)) setBrandsList(brs);
       })
-      .catch(() => {});
+      .catch(() => {})
+      .finally(() => setLoading(false));
   }, []);
 
   const categories = [
@@ -130,31 +134,23 @@ export default function Products() {
             </div>
 
             <div className="md:col-span-3">
-              <select
+              <CustomSelect
+                searchable={false}
                 value={selectedBrand}
-                onChange={(e) => handleBrandChange(e.target.value)}
-                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-brand-blue text-xs bg-white text-brand-dark"
-              >
-                {brands.map((b) => (
-                  <option key={b} value={b}>
-                    {b === 'All' ? 'All Brands' : b}
-                  </option>
-                ))}
-              </select>
+                onChange={handleBrandChange}
+                options={brands.map((b) => ({ value: b, label: b === 'All' ? 'All Brands' : b }))}
+                ariaLabel="Filter by brand"
+              />
             </div>
 
             <div className="md:col-span-3">
-              <select
+              <CustomSelect
+                searchable={false}
                 value={selectedCategory}
-                onChange={(e) => handleCategoryChange(e.target.value)}
-                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-brand-blue text-xs bg-white text-brand-dark"
-              >
-                {categories.map((c) => (
-                  <option key={c} value={c}>
-                    {c === 'All' ? 'All Categories' : c}
-                  </option>
-                ))}
-              </select>
+                onChange={handleCategoryChange}
+                options={categories.map((c) => ({ value: c, label: c === 'All' ? 'All Categories' : c }))}
+                ariaLabel="Filter by category"
+              />
             </div>
 
             <div className="md:col-span-1">

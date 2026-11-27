@@ -3,9 +3,11 @@ import { Phone, Mail, MapPin, Send, MessageSquare, ExternalLink, Clock, CheckCir
 import EngineeringBackground from '../components/EngineeringBackground';
 import { Reveal } from '../components/MotionPrimitives';
 import { api } from '../services/api';
-import { companyData } from '../data/companyData';
+import { useCompany } from '../context/CompanyContext';
+import CustomSelect from '../components/admin/CustomSelect';
 
 export default function Contact() {
+  const { company: companyData } = useCompany();
   const [formData, setFormData] = useState({
     name: '',
     phone: '',
@@ -15,12 +17,16 @@ export default function Contact() {
     brand: 'GRUNDFOS',
     message: ''
   });
+  const [submissionToken, setSubmissionToken] = useState(
+    () => `contact-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
+  );
   const [submitting, setSubmitting] = useState(false);
   const [success, setSuccess] = useState(false);
   const [error, setError] = useState('');
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (submitting) return;
     if (!formData.name.trim() || !formData.phone.trim()) {
       setError('Please provide your name and phone number.');
       return;
@@ -28,9 +34,10 @@ export default function Contact() {
     setError('');
     setSubmitting(true);
     try {
-      const res = await api.submitEnquiry(formData);
+      const res = await api.submitEnquiry({ ...formData, submissionToken });
       if (res.success) {
         setSuccess(true);
+        setSubmissionToken(`contact-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`);
       } else {
         setError(res.message || 'Failed to submit enquiry. Please call us directly.');
       }
@@ -92,10 +99,16 @@ export default function Contact() {
                     <MapPin className="w-4 h-4 text-brand-orange shrink-0 mt-0.5" />
                     <div className="text-slate-200 leading-relaxed">
                       <span className="font-semibold block text-white mb-0.5">Office Address</span>
-                      {companyData.officeAddress.doorNo}, {companyData.officeAddress.street},<br />
-                      {companyData.officeAddress.landmark},<br />
-                      {companyData.officeAddress.area}, {companyData.officeAddress.city} – {companyData.officeAddress.pincode},<br />
-                      {companyData.officeAddress.state}, {companyData.officeAddress.country}.
+                      {companyData.officeAddress?.doorNo ? (
+                        <>
+                          {companyData.officeAddress.doorNo}, {companyData.officeAddress.street},<br />
+                          {companyData.officeAddress.landmark},<br />
+                          {companyData.officeAddress.area}, {companyData.officeAddress.city} – {companyData.officeAddress.pincode},<br />
+                          {companyData.officeAddress.state}, {companyData.officeAddress.country}.
+                        </>
+                      ) : (
+                        companyData.address || '—'
+                      )}
                     </div>
                   </div>
 
@@ -103,12 +116,16 @@ export default function Contact() {
                     <Phone className="w-4 h-4 text-brand-bright shrink-0 mt-0.5" />
                     <div className="space-y-0.5">
                       <span className="font-semibold block text-white">Phone Numbers</span>
-                      <a href={`tel:${companyData.primaryPhone}`} className="text-slate-200 hover:text-brand-orange block">
-                        +91 {companyData.phoneNumbers[0].display}
-                      </a>
-                      <a href={`tel:${companyData.secondaryPhone}`} className="text-slate-200 hover:text-brand-orange block">
-                        +91 {companyData.phoneNumbers[1].display}
-                      </a>
+                      {companyData.primaryPhone && (
+                        <a href={`tel:${companyData.primaryPhone}`} className="text-slate-200 hover:text-brand-orange block">
+                          +91 {companyData.phoneNumbers?.[0]?.display || companyData.primaryPhone}
+                        </a>
+                      )}
+                      {companyData.secondaryPhone && (
+                        <a href={`tel:${companyData.secondaryPhone}`} className="text-slate-200 hover:text-brand-orange block">
+                          +91 {companyData.phoneNumbers?.[1]?.display || companyData.secondaryPhone}
+                        </a>
+                      )}
                     </div>
                   </div>
 
@@ -228,21 +245,22 @@ export default function Contact() {
                     </div>
                     <div>
                       <label className="block font-semibold text-brand-dark mb-1.5">Product Category</label>
-                      <select
+                      <CustomSelect
+                        searchable={false}
                         value={formData.category}
-                        onChange={(e) => setFormData({ ...formData, category: e.target.value })}
-                        className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-brand-blue bg-white"
-                      >
-                        <option value="Pressure Pumps">Pressure Pumps</option>
-                        <option value="Water Pumps">Water Pumps</option>
-                        <option value="Pumps & Motors">Pumps &amp; Motors</option>
-                        <option value="Heat Pumps">Heat Pumps</option>
-                        <option value="Solar Water Heaters">Solar Water Heaters</option>
-                        <option value="Water Heaters">Water Heaters</option>
-                        <option value="Pump Controllers">Pump Controllers</option>
-                        <option value="Rainwater Filters">Rainwater Filters</option>
-                        <option value="Water Softeners">Water Softeners</option>
-                      </select>
+                        onChange={(val) => setFormData({ ...formData, category: val })}
+                        options={[
+                          'Pressure Pumps',
+                          'Water Pumps',
+                          'Pumps & Motors',
+                          'Heat Pumps',
+                          'Solar Water Heaters',
+                          'Water Heaters',
+                          'Pump Controllers',
+                          'Rainwater Filters',
+                          'Water Softeners'
+                        ]}
+                      />
                     </div>
                   </div>
 
@@ -299,16 +317,22 @@ export default function Contact() {
               </div>
 
               <div className="h-64 w-full rounded-2xl overflow-hidden border border-slate-200">
-                <iframe
-                  title="True Power Solutions Office Location Salem"
-                  src={companyData.googleMaps.embedUrl}
-                  width="100%"
-                  height="100%"
-                  style={{ border: 0 }}
-                  allowFullScreen=""
-                  loading="lazy"
-                  referrerPolicy="no-referrer-when-downgrade"
-                />
+                {companyData.googleMaps?.embedUrl ? (
+                  <iframe
+                    title="True Power Solutions Office Location"
+                    src={companyData.googleMaps.embedUrl}
+                    width="100%"
+                    height="100%"
+                    style={{ border: 0 }}
+                    allowFullScreen=""
+                    loading="lazy"
+                    referrerPolicy="no-referrer-when-downgrade"
+                  />
+                ) : (
+                  <div className="h-full flex items-center justify-center text-xs text-brand-slate bg-slate-50">
+                    {companyData.address || 'Location map available when company address is configured.'}
+                  </div>
+                )}
               </div>
             </div>
           </Reveal>

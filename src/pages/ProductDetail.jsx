@@ -15,24 +15,35 @@ import {
   Check
 } from 'lucide-react';
 import ProductEnquiryModal from '../components/ProductEnquiryModal';
-import { productsData } from '../data/productsData';
-import { companyData } from '../data/companyData';
+import { useCompany } from '../context/CompanyContext';
 import { api } from '../services/api';
 
 export default function ProductDetail() {
+  const { company: companyData } = useCompany();
   const { slug } = useParams();
   const navigate = useNavigate();
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [copied, setCopied] = useState(false);
-  const [products, setProducts] = useState(productsData);
+  const [products, setProducts] = useState([]);
+  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
+    setLoading(true);
     api.getProducts()
       .then((prods) => {
-        if (Array.isArray(prods) && prods.length > 0) setProducts(prods);
+        if (Array.isArray(prods)) setProducts(prods);
       })
-      .catch(() => {});
+      .catch(() => {})
+      .finally(() => setLoading(false));
   }, []);
+
+  if (loading) {
+    return (
+      <div className="py-24 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 text-center text-sm text-brand-slate">
+        Loading product specifications...
+      </div>
+    );
+  }
 
   const product = products.find(p => p.slug === slug || p.id === slug) || products[0];
 

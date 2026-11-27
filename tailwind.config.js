@@ -1,5 +1,6 @@
 /** @type {import('tailwindcss').Config} */
 export default {
+  darkMode: 'class',
   content: [
     "./index.html",
     "./src/**/*.{js,ts,jsx,tsx}",
@@ -17,7 +18,21 @@ export default {
           dark: '#172B45',
           slate: '#64748B',
           border: '#E2E8F0',
-          accent: '#00D2FF'
+          accent: '#00D2FF',
+          purple: '#6255F5',
+          'purple-dark': '#7185FF'
+        },
+        crm: {
+          'bg-light': '#F4F7FC',
+          'card-light': '#FFFFFF',
+          'border-light': '#E5EAF2',
+          'bg-dark': '#111218',
+          'sidebar-dark': '#171821',
+          'card-dark': '#1D1E26',
+          'elevated-dark': '#242530',
+          'border-dark': '#30313D',
+          'text-dark': '#F5F6FA',
+          'muted-dark': '#A1A4B3'
         }
       },
       fontFamily: {
@@ -26,6 +41,7 @@ export default {
       },
       backgroundImage: {
         'navy-gradient': 'linear-gradient(135deg, #082B55 0%, #0757C8 100%)',
+        'crm-accent-gradient': 'linear-gradient(135deg, #6255F5 0%, #0757C8 100%)',
         'hero-radial': 'radial-gradient(circle at 68% 48%, rgba(22, 133, 232, 0.14) 0%, rgba(244, 248, 252, 0.7) 48%, #FFFFFF 82%)',
       },
       boxShadow: {
@@ -35,6 +51,8 @@ export default {
         'card': '0 2px 14px -2px rgba(8, 43, 85, 0.05)',
         'card-hover': '0 16px 36px -8px rgba(8, 43, 85, 0.11)',
         'glass': '0 8px 32px 0 rgba(7, 87, 200, 0.08)',
+        'crm-card': '0 2px 12px rgba(15, 23, 42, 0.04)',
+        'crm-dark': '0 4px 20px rgba(0, 0, 0, 0.35)',
       },
       animation: {
         'pulse-slow': 'pulse 4s cubic-bezier(0.4, 0, 0.6, 1) infinite',
