@@ -467,3 +467,115 @@ export function MasterListPage({ resource, title, subtitle, fields }) {
     </div>
   );
 }
+
+const emptyService = () => ({
+  title: '', category: '', shortDescription: '', description: '', iconName: 'Wrench',
+  imageUrl: '', order: 0, isActive: true
+});
+
+export function ServiceCatalogPage() {
+  const [services, setServices] = useState([]);
+  const [categories, setCategories] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [search, setSearch] = useState('');
+  const [modalOpen, setModalOpen] = useState(false);
+  const [editing, setEditing] = useState(null);
+  const [form, setForm] = useState(emptyService());
+  const [imageFile, setImageFile] = useState(null);
+  const [error, setError] = useState('');
+
+  const load = async () => {
+    setLoading(true);
+    setError('');
+    try {
+      const [items, categoryItems] = await Promise.all([api.getAdminServices(), api.getServiceCategories()]);
+      setServices(items || []);
+      setCategories((categoryItems || []).map((category) => category.name).filter(Boolean));
+    } catch (err) {
+      setError(err?.response?.data?.message || 'Unable to load the service catalog.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => { load(); }, []);
+
+  const filtered = services.filter((service) => !search ||
+    `${service.title} ${service.category} ${service.shortDescription}`.toLowerCase().includes(search.toLowerCase()));
+
+  const openNew = () => {
+    setEditing(null);
+    setForm(emptyService());
+    setImageFile(null);
+    setError('');
+    setModalOpen(true);
+  };
+
+  const handleSave = async (event) => {
+    event.preventDefault();
+    if (!form.category) {
+      setError('Choose a service category before saving.');
+      return;
+    }
+    setError('');
+    const payload = new FormData();
+    Object.entries(form).forEach(([key, value]) => payload.append(key, value ?? ''));
+    if (imageFile) payload.append('serviceImage', imageFile);
+    try {
+      if (editing) await api.updateService(editing.id, payload);
+      else await api.createService(payload);
+      setModalOpen(false);
+      await load();
+    } catch (err) {
+      setError(err?.response?.data?.message || 'Unable to save this service. Please check the details and retry.');
+    }
+  };
+
+  return (
+    <div className="space-y-5">
+      <div>
+        <h1 className="font-heading font-bold text-2xl">Public Website Services</h1>
+        <p className="text-xs text-[#64748B] dark:text-[#A1A4B3]">Manage the active services, categories, images, and display order shown on the public Services page.</p>
+      </div>
+      {error && !modalOpen && <div role="alert" className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700">{error} <button type="button" onClick={load} className="ml-2 font-semibold underline">Retry</button></div>}
+      <DataTable
+        title="Services" data={filtered} loading={loading} search={search} onSearchChange={setSearch}
+        onEdit={(service) => { setEditing(service); setForm({ ...emptyService(), ...service }); setImageFile(null); setError(''); setModalOpen(true); }}
+        exportFilename="tps-public-services"
+        columns={[
+          { key: 'title', label: 'Service', render: (service) => <span className="font-semibold">{service.title}</span> },
+          { key: 'category', label: 'Category' },
+          { key: 'shortDescription', label: 'Short Description' },
+          { key: 'order', label: 'Display Order' },
+          { key: 'isActive', label: 'Status', render: (service) => <StatusBadge status={service.isActive === false ? 'Inactive' : 'Active'} /> }
+        ]}
+        primaryAction={<button type="button" onClick={openNew} className="px-4 py-2 rounded-xl bg-[#6255F5] text-white text-xs font-semibold inline-flex items-center gap-1.5"><Plus className="w-4 h-4" /> Add Service</button>}
+      />
+      <AdminModal isOpen={modalOpen} onClose={() => setModalOpen(false)} title={editing ? `Edit ${editing.title}` : 'Add Public Service'}>
+        <form onSubmit={handleSave} className="space-y-3.5">
+          {error && <div role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-xs text-red-700">{error}</div>}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div><label className={labelCls}>Service Title *</label><input required className={inputCls} value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} /></div>
+            <div><label className={labelCls}>Category *</label>
+              <CustomSelect value={form.category} onChange={(value) => setForm({ ...form, category: value })} options={categories.length ? categories : ['Installation', 'Repair & Servicing', 'Maintenance', 'Heating Solutions', 'Automation', 'Water Harvesting', 'Water Softening']} emptyText="Add an active service category first" />
+            </div>
+            <div><label className={labelCls}>Icon name</label><input className={inputCls} value={form.iconName || form.icon || 'Wrench'} onChange={(e) => setForm({ ...form, iconName: e.target.value, icon: e.target.value })} placeholder="Wrench" /></div>
+            <div><label className={labelCls}>Display order</label><input type="number" min="0" className={inputCls} value={form.order ?? 0} onChange={(e) => setForm({ ...form, order: Number(e.target.value) })} /></div>
+          </div>
+          <div><label className={labelCls}>Short Description *</label><textarea required rows={2} className={inputCls} value={form.shortDescription} onChange={(e) => setForm({ ...form, shortDescription: e.target.value })} /></div>
+          <div><label className={labelCls}>Full Description</label><textarea rows={4} className={inputCls} value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} /></div>
+          <div>
+            <label className={labelCls}>Service Image (JPG, PNG, or WEBP; max 5 MB)</label>
+            <input type="file" accept="image/jpeg,image/png,image/webp" className={`${inputCls} file:mr-3 file:rounded file:border-0 file:bg-slate-100 file:px-3 file:py-1`} onChange={(e) => setImageFile(e.target.files?.[0] || null)} />
+            {(imageFile || form.imageUrl) && <p className="mt-1 text-xs text-[#64748B]">{imageFile?.name || 'Current image is retained unless a new image is selected.'}</p>}
+          </div>
+          <div><label className={labelCls}>Publication Status</label><CustomSelect searchable={false} value={form.isActive ? 'Active' : 'Inactive'} onChange={(value) => setForm({ ...form, isActive: value === 'Active' })} options={['Active', 'Inactive']} /></div>
+          <div className="flex justify-end gap-2 pt-2">
+            <button type="button" onClick={() => setModalOpen(false)} className="px-4 py-2 rounded-xl border text-xs font-semibold">Cancel</button>
+            <button type="submit" className="px-5 py-2 rounded-xl bg-[#6255F5] text-white text-xs font-semibold">Save Service</button>
+          </div>
+        </form>
+      </AdminModal>
+    </div>
+  );
+}

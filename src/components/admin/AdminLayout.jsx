@@ -117,6 +117,7 @@ const NAV_GROUPS = [
     id: 'master',
     label: 'MASTER DATA',
     items: [
+      { label: 'Public Website Services', path: '/admin/public-services', icon: Wrench, perms: ['master.create', 'master.edit'] },
       { label: 'Brands', path: '/admin/brands', icon: Tags, perms: ['master.create', 'master.edit'] },
       { label: 'Products', path: '/admin/products', icon: Package, perms: ['master.create', 'master.edit'] },
       { label: 'Product Categories', path: '/admin/product-categories', icon: Layers, perms: ['master.create', 'master.edit'] },

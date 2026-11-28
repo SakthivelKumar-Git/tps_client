@@ -39,7 +39,7 @@ import ServiceDetailsPage from './pages/admin/ServiceDetailsPage';
 import FollowUpsPage from './pages/admin/FollowUpsPage';
 import { WarrantyReportPage, AmcReportPage, LeadStatusReportPage } from './pages/admin/WarrantyAmcPages';
 import { DealersPage, EmployeesPage } from './pages/admin/DealersEmployeesPages';
-import { BrandsPage, ProductsPage, MasterListPage } from './pages/admin/MasterDataPages';
+import { BrandsPage, ProductsPage, MasterListPage, ServiceCatalogPage } from './pages/admin/MasterDataPages';
 import ReportsPage from './pages/admin/ReportsPage';
 import {
   AdminUsersPage,
@@ -248,6 +248,10 @@ export default function App() {
                       ]}
                     />
                   }
+                />
+                <Route
+                  path="public-services"
+                  element={<ServiceCatalogPage />}
                 />
                 <Route
                   path="service-categories"

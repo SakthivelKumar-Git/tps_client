@@ -116,14 +116,29 @@ export const api = {
   updateProduct: async (id, data) => (await client.put(`/products/${id}`, data)).data,
   deleteProduct: async (id) => (await client.delete(`/products/${id}`)).data,
 
-  getServices: async () => {
-    const res = await client.get('/services');
+  getServices: async (params = {}) => {
+    const res = await client.get('/services', { params });
     return res.data.data || [];
   },
 
   getService: async (id) => {
     const res = await client.get(`/services/${id}`);
     return res.data.data;
+  },
+
+  // Admin services catalog CRUD (requires auth)
+  getAdminServices: async () => {
+    const res = await client.get('/admin/services');
+    return res.data.data || [];
+  },
+  createService: async (data) => (await client.post('/admin/services', data, data instanceof FormData ? { headers: { 'Content-Type': 'multipart/form-data' } } : undefined)).data,
+  updateService: async (id, data) => (await client.put(`/admin/services/${id}`, data, data instanceof FormData ? { headers: { 'Content-Type': 'multipart/form-data' } } : undefined)).data,
+  deleteService: async (id) => (await client.delete(`/admin/services/${id}`)).data,
+
+  // Service categories for public site dynamic filter
+  getServiceCategories: async () => {
+    const res = await client.get('/service-categories');
+    return res.data.data || [];
   },
 
   // Public Website Submissions -> CRM Backend

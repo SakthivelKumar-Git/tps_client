@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
   Gauge,
   Wrench,
@@ -28,13 +28,19 @@ const iconMap = {
 
 export default function ServiceCard({ service, onBookService }) {
   const IconComponent = iconMap[service.iconName || service.icon] || Wrench;
+  const [imageFailed, setImageFailed] = useState(false);
+  const imageUrl = service.imageUrl || service.image;
 
   return (
     <div className="group bg-white rounded-2xl border border-slate-200/75 shadow-card hover:shadow-card-hover hover:-translate-y-1 hover:bg-gradient-to-b hover:from-white hover:to-brand-light/40 transition-all duration-300 p-6 flex flex-col justify-between h-full">
       <div>
-        <div className="flex items-center justify-between mb-5">
-          <div className="w-11 h-11 rounded-xl bg-brand-light border border-brand-blue/10 flex items-center justify-center text-brand-blue group-hover:bg-brand-blue group-hover:text-white transition-all duration-300">
-            <IconComponent className="w-5 h-5 transition-transform duration-300 group-hover:scale-110" />
+        <div className="flex items-center justify-between gap-3 mb-5">
+          <div className="w-11 h-11 rounded-xl bg-brand-light border border-brand-blue/10 flex items-center justify-center text-brand-blue group-hover:bg-brand-blue group-hover:text-white transition-all duration-300 shrink-0">
+            {imageUrl && !imageFailed ? (
+              <img src={imageUrl} alt="" loading="lazy" onError={() => setImageFailed(true)} className="w-full h-full rounded-xl object-cover" />
+            ) : (
+              <IconComponent className="w-5 h-5 transition-transform duration-300 group-hover:scale-110" />
+            )}
           </div>
           <span className="text-[11px] font-medium text-brand-slate">
             {service.category}
@@ -46,7 +52,7 @@ export default function ServiceCard({ service, onBookService }) {
         </h3>
 
         <p className="mt-2 text-xs text-brand-slate leading-relaxed">
-          {service.shortDescription}
+          {service.shortDescription || service.description}
         </p>
       </div>
 
