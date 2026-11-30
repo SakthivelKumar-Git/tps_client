@@ -3,6 +3,7 @@ import { Routes, Route, useLocation, Link, Navigate } from 'react-router-dom';
 import { MotionConfig } from 'framer-motion';
 import ErrorBoundary from './components/ErrorBoundary';
 import { GlobalLoader } from './components/common/Loaders';
+import RouteMetaSync from './components/common/RouteMetaSync';
 import { useAuth, getHomeRouteForUser } from './context/AuthContext';
 import { CrmCacheProvider } from './context/CrmCacheContext';
 import Navbar from './components/Navbar';
@@ -169,6 +170,7 @@ export default function App() {
       <CrmCacheProvider>
       <div className="min-h-screen flex flex-col bg-white text-brand-dark overflow-x-hidden selection:bg-brand-orange selection:text-white">
         <ScrollToTop />
+        <RouteMetaSync />
 
         {!isPortalRoute && (
           <Navbar onOpenQuoteModal={() => setIsQuoteModalOpen(true)} />

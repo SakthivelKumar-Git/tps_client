@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { ArrowRight, Phone, CheckCircle2, ShieldCheck, Wrench, Headphones } from 'lucide-react';
+import { ArrowRight, Phone, ShieldCheck, Wrench, Headphones, Building2, Settings2, Compass } from 'lucide-react';
 import Hero3D from '../components/Hero3D';
 import EngineeringBackground from '../components/EngineeringBackground';
 import BrandMarquee from '../components/BrandMarquee';
@@ -76,7 +76,7 @@ export default function Home() {
                 transition={{ duration: 0.5, delay: 0.18, ease: HERO_EASE }}
                 className="text-sm sm:text-base text-brand-slate leading-relaxed max-w-md"
               >
-                Reliable pressure pump solutions, professional installation and expert technical support from leading global brands.
+                Dependable pressure pumps, clean installation, and responsive technical support for homes and commercial buildings across Salem.
               </motion.p>
 
               {/* CTAs */}
@@ -284,19 +284,59 @@ export default function Home() {
           </Reveal>
 
           <StaggerContainer className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
-            {companyData.whyChooseUs.map((benefit, idx) => (
-              <StaggerItem key={idx}>
-                <div className="h-full p-6 rounded-2xl bg-white/[0.04] border border-white/10 hover:bg-white/[0.08] hover:border-brand-bright/30 transition-all duration-300">
-                  <CheckCircle2 className="w-5 h-5 text-brand-orange mb-4" />
-                  <h3 className="font-heading font-semibold text-base text-white">
-                    {benefit.title}
-                  </h3>
-                  <p className="mt-2 text-xs text-slate-300/90 leading-relaxed">
-                    {benefit.description}
-                  </p>
-                </div>
-              </StaggerItem>
-            ))}
+            {(() => {
+              const DEFAULT_WHY = [
+                {
+                  title: 'Authorised Brand Partners',
+                  description: 'Access to represented pump, motor, heat pump, rainwater filtration, controller and water softener brands.'
+                },
+                {
+                  title: 'Residential & Commercial Solutions',
+                  description: 'Water system solutions for residential properties, commercial buildings and business requirements across Salem and surrounding areas.'
+                },
+                {
+                  title: 'Installation & Commissioning',
+                  description: 'Professional installation and commissioning support for pumps, RO plants, heat pumps, water softeners and related systems.'
+                },
+                {
+                  title: 'Repair & Preventive Maintenance',
+                  description: 'Reliable pump repair, motor servicing, controller installation and preventive maintenance.'
+                },
+                {
+                  title: 'Technical Consultation',
+                  description: 'Expert assistance with product selection, pump sizing, system requirements and suitable equipment recommendations.'
+                },
+                {
+                  title: 'Customer Support & Service',
+                  description: 'Responsive customer support for service enquiries, maintenance requirements and technical assistance.'
+                }
+              ];
+              const WHY_ICONS = [ShieldCheck, Building2, Wrench, Settings2, Compass, Headphones];
+              const list = Array.isArray(companyData.whyChooseUs) && companyData.whyChooseUs.length >= 6
+                ? companyData.whyChooseUs.slice(0, 6)
+                : [
+                    ...(Array.isArray(companyData.whyChooseUs) ? companyData.whyChooseUs : []),
+                    ...DEFAULT_WHY.slice((companyData.whyChooseUs || []).length)
+                  ].slice(0, 6);
+              return list.map((benefit, idx) => {
+                const Icon = WHY_ICONS[idx % WHY_ICONS.length];
+                return (
+                  <StaggerItem key={benefit.title || idx}>
+                    <div className="h-full p-6 sm:p-7 rounded-2xl bg-white/[0.045] backdrop-blur-[2px] border border-white/10 hover:bg-white/[0.08] hover:border-brand-bright/35 hover:-translate-y-1 transition-all duration-300 flex flex-col">
+                      <div className="w-10 h-10 rounded-xl bg-brand-orange/15 border border-brand-orange/25 flex items-center justify-center text-brand-orange mb-4 shrink-0">
+                        <Icon className="w-5 h-5" />
+                      </div>
+                      <h3 className="font-heading font-semibold text-base text-white">
+                        {benefit.title}
+                      </h3>
+                      <p className="mt-2.5 text-xs sm:text-[13px] text-slate-300/90 leading-relaxed">
+                        {benefit.description}
+                      </p>
+                    </div>
+                  </StaggerItem>
+                );
+              });
+            })()}
           </StaggerContainer>
         </div>
       </section>

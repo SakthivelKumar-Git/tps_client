@@ -107,7 +107,7 @@ export default function Contact() {
                           {companyData.officeAddress.state}, {companyData.officeAddress.country}.
                         </>
                       ) : (
-                        companyData.address || '—'
+                        companyData.address || 'Salem, Tamil Nadu'
                       )}
                     </div>
                   </div>

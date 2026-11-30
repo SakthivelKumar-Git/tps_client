@@ -208,9 +208,19 @@ export default function EngineeringBackground({ variant = 'light', className = '
     );
     observer.observe(canvas);
 
+    let resizeObserver = null;
+    if (typeof ResizeObserver !== 'undefined' && canvas.parentElement) {
+      resizeObserver = new ResizeObserver(() => {
+        resize();
+        if (prefersReducedMotion) drawFrame(performance.now());
+      });
+      resizeObserver.observe(canvas.parentElement);
+    }
+
     window.addEventListener('resize', resize);
     return () => {
       observer.disconnect();
+      if (resizeObserver) resizeObserver.disconnect();
       window.removeEventListener('resize', resize);
       if (animationId) cancelAnimationFrame(animationId);
     };

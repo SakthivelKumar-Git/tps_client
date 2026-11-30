@@ -22,7 +22,7 @@ export default function Brands() {
               Our Authorised Engineering Brands
             </h1>
             <p className="mt-3 text-sm sm:text-base text-brand-slate leading-relaxed">
-              TRUE POWER SOLUTIONS represents premier global and Indian water pump, motor, heat pump, water heater, rainwater filter, and automation manufacturers.
+              We partner directly with trusted Indian and global manufacturers for water pumps, electric motors, heat pumps, solar water heaters, rainwater filters, water softeners, and pump controllers.
             </p>
           </Reveal>
         </div>

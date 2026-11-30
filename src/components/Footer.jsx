@@ -178,11 +178,11 @@ export default function Footer() {
                       {companyData.officeAddress.landmark}, {companyData.officeAddress.area},
                     </p>
                     <p className="text-slate-300">
-                      {companyData.officeAddress.city} – {companyData.officeAddress.pincode}, {companyData.officeAddress.state}.
+                      {companyData.officeAddress.city} - {companyData.officeAddress.pincode}, {companyData.officeAddress.state}.
                     </p>
                   </>
                 ) : (
-                  <p className="text-slate-300">{companyData.address || '—'}</p>
+                  <p className="text-slate-300">{companyData.address || 'Salem, Tamil Nadu'}</p>
                 )}
                 {companyData.googleMaps?.directionsUrl && (
                   <a
@@ -271,8 +271,8 @@ export default function Footer() {
 
         {/* Bottom Copyright */}
         <div className="pt-6 flex flex-col sm:flex-row justify-between items-center text-[11px] text-slate-400 gap-2">
-          <p>{companyData.copyrightText || `© ${currentYear} ${companyData.name || companyData.companyName || 'TRUE POWER SOLUTIONS'}. All rights reserved.`}</p>
-          <p>{companyData.footerTagline || 'Authorised Channel Partner · Salem, Tamil Nadu, India'}</p>
+          <p>{(companyData.copyrightText || `© ${currentYear} ${companyData.name || companyData.companyName || 'TRUE POWER SOLUTIONS'}. All rights reserved.`).replace(/\s*[—–]\s*/g, ' - ')}</p>
+          <p>{(companyData.footerTagline || 'Authorised Channel Partner - Salem, Tamil Nadu, India').replace(/\s*[—–]\s*/g, ' - ')}</p>
         </div>
       </div>
     </footer>
