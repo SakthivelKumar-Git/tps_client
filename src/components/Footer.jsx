@@ -10,23 +10,58 @@ export default function Footer() {
   const { company: companyData, brands: brandsData } = useCompany();
   if (companyData.footerVisible === false) return null;
 
-  return (
-    <footer className="relative bg-brand-navy text-slate-300 pt-16 pb-8 overflow-hidden border-t border-brand-blue/20">
-      <EngineeringBackground variant="footer" />
+  const DEFAULT_ORDER = { company: 0, links: 1, brands: 2, contact: 3 };
+  const sectionMap = {
+    company: { visible: true, order: 0 },
+    links: { visible: true, order: 1 },
+    brands: { visible: true, order: 2 },
+    contact: { visible: true, order: 3 }
+  };
 
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-12 gap-10 pb-12 border-b border-white/10">
-          {/* Column 1: Company Profile & Transparent Logo */}
-          <div className="lg:col-span-4 space-y-4">
+  if (Array.isArray(companyData.footerSections) && companyData.footerSections.length > 0) {
+    companyData.footerSections.forEach((sec, idx) => {
+      const key = typeof sec === 'string' ? sec : sec?.key;
+      if (key && sectionMap[key]) {
+        sectionMap[key] = {
+          visible: typeof sec === 'object' ? sec.visible !== false : true,
+          order: typeof sec === 'object' && sec.order !== undefined ? Number(sec.order) : idx
+        };
+      }
+    });
+  }
+
+  const orderedVisibleKeys = Object.keys(DEFAULT_ORDER)
+    .filter((key) => sectionMap[key].visible === true)
+    .sort((a, b) => sectionMap[a].order - sectionMap[b].order);
+
+  const gridColsClass =
+    orderedVisibleKeys.length === 4
+      ? 'grid-cols-1 md:grid-cols-2 lg:grid-cols-12'
+      : orderedVisibleKeys.length === 3
+        ? 'grid-cols-1 md:grid-cols-2 lg:grid-cols-3'
+        : orderedVisibleKeys.length === 2
+          ? 'grid-cols-1 md:grid-cols-2'
+          : 'grid-cols-1 max-w-xl';
+
+  const colSpanFor = (key) => {
+    if (orderedVisibleKeys.length !== 4) return '';
+    if (key === 'company' || key === 'contact') return 'lg:col-span-4';
+    return 'lg:col-span-2';
+  };
+
+  const renderSection = (key) => {
+    if (key === 'company') {
+      return (
+          <div key="company" className={`${colSpanFor('company')} space-y-4`}>
             <Link to="/" className="inline-block focus:outline-none">
               <img
                 src={apiAssetUrl(companyData.logoUrl) || '/assets/images/tps-logo.png'}
                 alt={companyData.name || companyData.companyName || 'TRUE POWER SOLUTIONS'}
                 className="h-12 w-auto object-contain drop-shadow-md"
               />
-              <span className="mt-2 block font-heading text-sm font-bold text-white">
+              {/* <span className="mt-2 block font-heading text-sm font-bold text-white">
                 {companyData.name || companyData.companyName || 'TRUE POWER SOLUTIONS'}
-              </span>
+              </span> */}
             </Link>
 
             <p className="text-xs text-slate-300/90 leading-relaxed max-w-sm">
@@ -41,9 +76,12 @@ export default function Footer() {
               <span className="text-white font-medium">{companyData.proprietor}</span>
             </div>
           </div>
+      );
+    }
 
-          {/* Column 2: Quick Links */}
-          <div className="lg:col-span-2">
+    if (key === 'links') {
+      return (
+          <div key="links" className="lg:col-span-2">
             <h3 className="font-heading text-xs font-bold text-white uppercase tracking-wider mb-4">
               Quick Links
             </h3>
@@ -74,9 +112,12 @@ export default function Footer() {
                 ))}
             </ul>
           </div>
+      );
+    }
 
-          {/* Column 3: Authorised Brands */}
-          <div className="lg:col-span-2">
+    if (key === 'brands') {
+      return (
+          <div key="brands" className={colSpanFor('brands')}>
             <h3 className="font-heading text-xs font-bold text-white uppercase tracking-wider mb-4">
               Our Brands
             </h3>
@@ -115,9 +156,12 @@ export default function Footer() {
               })}
             </ul>
           </div>
+      );
+    }
 
-          {/* Column 4: Contact Information */}
-          <div className="lg:col-span-4 space-y-3.5 text-xs">
+    if (key === 'contact') {
+      return (
+          <div key="contact" className={`${colSpanFor('contact')} space-y-3.5 text-xs`}>
             <h3 className="font-heading text-xs font-bold text-white uppercase tracking-wider mb-4">
               Contact Information
             </h3>
@@ -208,7 +252,22 @@ export default function Footer() {
               </div>
             )}
           </div>
-        </div>
+      );
+    }
+
+    return null;
+  };
+
+  return (
+    <footer className="relative bg-brand-navy text-slate-300 pt-16 pb-8 overflow-hidden border-t border-brand-blue/20">
+      <EngineeringBackground variant="footer" />
+
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
+        {orderedVisibleKeys.length > 0 && (
+          <div className={`grid ${gridColsClass} gap-10 pb-12 border-b border-white/10`}>
+            {orderedVisibleKeys.map((key) => renderSection(key))}
+          </div>
+        )}
 
         {/* Bottom Copyright */}
         <div className="pt-6 flex flex-col sm:flex-row justify-between items-center text-[11px] text-slate-400 gap-2">

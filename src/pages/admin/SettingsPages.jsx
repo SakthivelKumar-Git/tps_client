@@ -592,7 +592,9 @@ export function WebsiteContentPage({ section = 'profile' }) {
                 label="Footer Section Order & Visibility"
                 hint="Drag rows or use arrows to reorder footer columns."
                 items={footerSectionsList}
-                onChange={(nextSections) => setForm({ ...form, footerSections: nextSections })}
+                onChange={(nextSections) =>
+                  setForm((prev) => ({ ...prev, footerSections: nextSections }))
+                }
               />
             </div>
           )}
