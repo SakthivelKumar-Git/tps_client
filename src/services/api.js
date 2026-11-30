@@ -15,6 +15,12 @@ const client = axios.create({
   timeout: 12000
 });
 
+export const apiAssetUrl = (url = '') => {
+  if (typeof url !== 'string' || !url.startsWith('/uploads/')) return url;
+  const apiOrigin = API_BASE.replace(/\/api\/?$/, '');
+  return `${apiOrigin}${url}`;
+};
+
 client.interceptors.request.use((config) => {
   const token = localStorage.getItem('tps_token');
   if (token) {
@@ -92,15 +98,16 @@ export const api = {
     const res = await client.get('/brands');
     return res.data.data || [];
   },
+  getAdminBrands: async () => (await client.get('/admin/brands')).data.data || [],
 
   getBrand: async (id) => {
     const res = await client.get(`/brands/${id}`);
     return res.data.data;
   },
 
-  addBrand: async (data) => (await client.post('/brands', data)).data,
-  updateBrand: async (id, data) => (await client.put(`/brands/${id}`, data)).data,
-  deleteBrand: async (id) => (await client.delete(`/brands/${id}`)).data,
+  addBrand: async (data) => { const result = (await client.post('/brands', data, data instanceof FormData ? { headers: { 'Content-Type': 'multipart/form-data' } } : undefined)).data; window.dispatchEvent(new Event('website-content-updated')); return result; },
+  updateBrand: async (id, data) => { const result = (await client.put(`/brands/${id}`, data, data instanceof FormData ? { headers: { 'Content-Type': 'multipart/form-data' } } : undefined)).data; window.dispatchEvent(new Event('website-content-updated')); return result; },
+  deleteBrand: async (id) => { const result = (await client.delete(`/brands/${id}`)).data; window.dispatchEvent(new Event('website-content-updated')); return result; },
 
   getProducts: async (params = {}) => {
     const res = await client.get('/products', { params });
@@ -112,9 +119,9 @@ export const api = {
     return res.data.data;
   },
 
-  addProduct: async (data) => (await client.post('/products', data)).data,
-  updateProduct: async (id, data) => (await client.put(`/products/${id}`, data)).data,
-  deleteProduct: async (id) => (await client.delete(`/products/${id}`)).data,
+  addProduct: async (data) => { const result = (await client.post('/products', data)).data; if (typeof window !== 'undefined') window.dispatchEvent(new Event('website-content-updated')); return result; },
+  updateProduct: async (id, data) => { const result = (await client.put(`/products/${id}`, data)).data; if (typeof window !== 'undefined') window.dispatchEvent(new Event('website-content-updated')); return result; },
+  deleteProduct: async (id) => { const result = (await client.delete(`/products/${id}`)).data; if (typeof window !== 'undefined') window.dispatchEvent(new Event('website-content-updated')); return result; },
 
   getServices: async (params = {}) => {
     const res = await client.get('/services', { params });
@@ -131,9 +138,9 @@ export const api = {
     const res = await client.get('/admin/services');
     return res.data.data || [];
   },
-  createService: async (data) => (await client.post('/admin/services', data, data instanceof FormData ? { headers: { 'Content-Type': 'multipart/form-data' } } : undefined)).data,
-  updateService: async (id, data) => (await client.put(`/admin/services/${id}`, data, data instanceof FormData ? { headers: { 'Content-Type': 'multipart/form-data' } } : undefined)).data,
-  deleteService: async (id) => (await client.delete(`/admin/services/${id}`)).data,
+  createService: async (data) => { const result = (await client.post('/admin/services', data, data instanceof FormData ? { headers: { 'Content-Type': 'multipart/form-data' } } : undefined)).data; window.dispatchEvent(new Event('website-content-updated')); return result; },
+  updateService: async (id, data) => { const result = (await client.put(`/admin/services/${id}`, data, data instanceof FormData ? { headers: { 'Content-Type': 'multipart/form-data' } } : undefined)).data; window.dispatchEvent(new Event('website-content-updated')); return result; },
+  deleteService: async (id) => { const result = (await client.delete(`/admin/services/${id}`)).data; window.dispatchEvent(new Event('website-content-updated')); return result; },
 
   // Service categories for public site dynamic filter
   getServiceCategories: async () => {
@@ -301,7 +308,24 @@ export const api = {
   markNotificationRead: async (id) => (await client.patch(`/notifications/${id}/read`)).data,
   markAllNotificationsRead: async () => (await client.patch('/notifications/read-all')).data,
   getCompanySettings: async () => (await client.get('/settings/company')).data.data,
-  updateCompanySettings: async (data) => (await client.put('/settings/company', data)).data,
+  updateCompanySettings: async (data) => {
+    const isFormData = typeof FormData !== 'undefined' && data instanceof FormData;
+    const result = (await client.put('/settings/company', data, isFormData ? { headers: { 'Content-Type': 'multipart/form-data' } } : undefined)).data;
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new Event('website-content-updated'));
+      try {
+        localStorage.setItem('tps_website_updated_at', String(Date.now()));
+        if (typeof BroadcastChannel !== 'undefined') {
+          const bc = new BroadcastChannel('tps_website_sync');
+          bc.postMessage({ ts: Date.now() });
+          bc.close();
+        }
+      } catch {
+        // ignore storage/channel errors
+      }
+    }
+    return result;
+  },
   getUsers: async () => (await client.get('/settings/users')).data.data,
   createUser: async (data) => (await client.post('/settings/users', data)).data,
   updateUser: async (id, data) => (await client.put(`/settings/users/${id}`, data)).data,

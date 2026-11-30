@@ -2,8 +2,8 @@ import React, { createContext, useContext, useEffect, useState, useCallback } fr
 import { api } from '../services/api';
 
 const EMPTY_COMPANY = {
-  name: 'TRUE POWER SOLUTIONS',
-  companyName: 'TRUE POWER SOLUTIONS',
+  name: '',
+  companyName: '',
   proprietor: '',
   email: '',
   primaryPhone: '',
@@ -71,7 +71,7 @@ export function CompanyProvider({ children }) {
         setCompany({
           ...EMPTY_COMPANY,
           ...comp,
-          name: comp.companyName || comp.name || 'TRUE POWER SOLUTIONS',
+          name: comp.companyName || comp.name || '',
           primaryPhone,
           secondaryPhone,
           address: formattedAddress,
@@ -110,6 +110,29 @@ export function CompanyProvider({ children }) {
 
   useEffect(() => {
     load();
+  }, [load]);
+
+  useEffect(() => {
+    window.addEventListener('website-content-updated', load);
+    const onStorage = (e) => {
+      if (e.key === 'tps_website_updated_at') load();
+    };
+    window.addEventListener('storage', onStorage);
+    const onFocus = () => load();
+    window.addEventListener('focus', onFocus);
+
+    let bc = null;
+    if (typeof BroadcastChannel !== 'undefined') {
+      bc = new BroadcastChannel('tps_website_sync');
+      bc.onmessage = () => load();
+    }
+
+    return () => {
+      window.removeEventListener('website-content-updated', load);
+      window.removeEventListener('storage', onStorage);
+      window.removeEventListener('focus', onFocus);
+      if (bc) bc.close();
+    };
   }, [load]);
 
   return (

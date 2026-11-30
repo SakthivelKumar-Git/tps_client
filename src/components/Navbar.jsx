@@ -3,6 +3,7 @@ import { Link, useLocation } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Phone, MessageSquare, Menu, X, ArrowRight } from 'lucide-react';
 import { useCompany } from '../context/CompanyContext';
+import { apiAssetUrl } from '../services/api';
 
 export default function Navbar({ onOpenQuoteModal }) {
   const { company: companyData } = useCompany();
@@ -48,8 +49,8 @@ export default function Navbar({ onOpenQuoteModal }) {
           {/* Left: Official TRUE POWER SOLUTIONS Transparent Logo */}
           <Link to="/" className="flex items-center shrink-0 group focus:outline-none">
             <img
-              src="/assets/images/tps-logo.png"
-              alt="TRUE POWER SOLUTIONS"
+              src={apiAssetUrl(companyData.logoUrl) || '/assets/images/tps-logo.png'}
+              alt={companyData.name || companyData.companyName || 'TRUE POWER SOLUTIONS'}
               className="h-10 sm:h-11 w-auto object-contain transition-transform duration-300 group-hover:scale-[1.02]"
             />
           </Link>

@@ -11,12 +11,14 @@ import {
   ShieldCheck
 } from 'lucide-react';
 import { api } from '../../services/api';
+import { useCrmCache } from '../../context/CrmCacheContext';
 import DataTable from '../../components/admin/DataTable';
 import StatusBadge from '../../components/admin/StatusBadge';
 import CustomSelect from '../../components/admin/CustomSelect';
 import { ConfirmationModal, useToast } from '../../components/admin/FeedbackModals';
 import { AdminModal, DetailDrawer } from '../../components/admin/AdminModal';
 import { formatDate, formatCurrency, formatInputDate, inputCls, labelCls } from '../../utils/crmUtils';
+import { validateMobileNumber, validateEmail, extractApiError } from '../../utils/validation';
 
 const ROLES = ['Super Admin', 'Admin', 'Manager', 'Sales Employee', 'Service Technician'];
 const DEPARTMENTS = ['Administration', 'Sales', 'Technical Service', 'Operations'];
@@ -82,19 +84,27 @@ export function DealersPage() {
   const handleSave = async (e) => {
     e.preventDefault();
     if (saving) return;
+    if (!form.dealerName?.trim() || !form.businessName?.trim()) {
+      return toast.error('Dealer Name and Business Name are required.');
+    }
+    const phoneErr = validateMobileNumber(form.phone, { required: true, label: 'mobile number' });
+    if (phoneErr) return toast.error(phoneErr);
+    const emailErr = validateEmail(form.email, { required: false });
+    if (emailErr) return toast.error(emailErr);
+
     setSaving(true);
     try {
       if (editing) {
         await api.updateDealer(editing.id, form);
-        toast.success(`Dealer "${form.businessName}" updated`);
+        toast.success(`Dealer "${form.businessName}" updated successfully.`);
       } else {
         await api.createDealer(form);
-        toast.success(`Dealer "${form.businessName}" added`);
+        toast.success(`Dealer "${form.businessName}" added successfully.`);
       }
       setModalOpen(false);
       fetchDealers();
     } catch (err) {
-      toast.error(err?.response?.data?.message || 'Failed to save dealer');
+      toast.error(extractApiError(err, 'Failed to save dealer.'));
     } finally {
       setSaving(false);
     }
@@ -284,9 +294,11 @@ export function DealersPage() {
 
 export function EmployeesPage() {
   const toast = useToast();
-  const [employees, setEmployees] = useState([]);
-  const [pagination, setPagination] = useState({ total: 0, page: 1, limit: 15, totalPages: 1 });
-  const [loading, setLoading] = useState(true);
+  const crmCache = useCrmCache();
+  const initialCache = crmCache?.cacheRef?.current?.['employees:default'];
+  const [employees, setEmployees] = useState(() => initialCache?.data || []);
+  const [pagination, setPagination] = useState(() => initialCache?.pagination || { total: 0, page: 1, limit: 15, totalPages: 1 });
+  const [loading, setLoading] = useState(() => !initialCache?.data);
   const [error, setError] = useState('');
   const [search, setSearch] = useState('');
   const [filters, setFilters] = useState({ role: 'All', department: 'All', status: 'All' });
@@ -322,12 +334,30 @@ export function EmployeesPage() {
   const [resettingPwd, setResettingPwd] = useState(false);
 
   const fetchEmployees = useCallback(
-    async (pageOverride) => {
-      setLoading(true);
+    async (pageOverride, silent = false) => {
+      const targetPage = pageOverride ?? pagination.page;
+      const isDefaultQuery =
+        targetPage === 1 &&
+        pagination.limit === 15 &&
+        !search &&
+        filters.role === 'All' &&
+        filters.department === 'All' &&
+        filters.status === 'All' &&
+        sortBy === 'createdAt' &&
+        sortOrder === 'desc';
+      const cacheKey = `employees:${targetPage}:${pagination.limit}:${search}:${filters.role}:${filters.department}:${filters.status}:${sortBy}:${sortOrder}`;
+      const cached = crmCache?.cacheRef?.current?.[cacheKey] || (isDefaultQuery ? crmCache?.cacheRef?.current?.['employees:default'] : null);
+      if (cached?.data && !silent) {
+        setEmployees(cached.data);
+        if (cached.pagination) setPagination(cached.pagination);
+        setLoading(false);
+      } else if (!silent) {
+        setLoading(true);
+      }
       setError('');
       try {
         const res = await api.getEmployees({
-          page: pageOverride ?? pagination.page,
+          page: targetPage,
           limit: pagination.limit,
           search,
           role: filters.role,
@@ -336,15 +366,23 @@ export function EmployeesPage() {
           sortBy,
           sortOrder
         });
-        setEmployees(res.data || []);
+        const list = res.data || [];
+        setEmployees(list);
         if (res.pagination) setPagination(res.pagination);
+        if (crmCache?.cacheRef?.current) {
+          const entry = { data: list, pagination: res.pagination, fetchedAt: Date.now() };
+          crmCache.cacheRef.current[cacheKey] = entry;
+          if (isDefaultQuery) crmCache.cacheRef.current['employees:default'] = entry;
+        }
       } catch (err) {
-        setError(err?.response?.data?.message || 'Failed to load employees');
+        if (!cached?.data) {
+          setError(err?.response?.data?.message || 'Failed to load employees');
+        }
       } finally {
         setLoading(false);
       }
     },
-    [pagination.page, pagination.limit, search, filters, sortBy, sortOrder]
+    [pagination.page, pagination.limit, search, filters, sortBy, sortOrder, crmCache]
   );
 
   useEffect(() => {
@@ -363,6 +401,14 @@ export function EmployeesPage() {
   const handleSave = async (e) => {
     e.preventDefault();
     if (saving) return;
+
+    if (!form.name?.trim()) {
+      return toast.error('Employee name is required.');
+    }
+    const phoneErr = validateMobileNumber(form.phone, { required: true, label: 'mobile number' });
+    if (phoneErr) return toast.error(phoneErr);
+    const emailErr = validateEmail(form.email, { required: false });
+    if (emailErr) return toast.error(emailErr);
 
     const salaryVal = form.salary === '' ? 0 : Number(form.salary);
     if (Number.isNaN(salaryVal) || salaryVal < 0) {

@@ -16,15 +16,23 @@ const HERO_EASE = [0.22, 1, 0.36, 1];
 export default function Home() {
   const { company: companyData } = useCompany();
   const [services, setServices] = useState([]);
+  const [servicesLoading, setServicesLoading] = useState(true);
   const [selectedService, setSelectedService] = useState(null);
   const [isServiceModalOpen, setIsServiceModalOpen] = useState(false);
+  const homepageSections = companyData.homepageSections || {};
+  const formatPhone = (value) => {
+    const digits = String(value || '').replace(/\D/g, '').replace(/^91/, '');
+    return digits.length === 10 ? `+91 ${digits.slice(0, 5)} ${digits.slice(5)}` : value;
+  };
 
   useEffect(() => {
-    api.getServices()
-      .then((srvs) => {
-        if (Array.isArray(srvs)) setServices(srvs);
-      })
-      .catch(() => {});
+    let active = true;
+    const loadServices = () => api.getServices().then((items) => {
+      if (active && Array.isArray(items)) setServices(items);
+    }).catch(() => {}).finally(() => { if (active) setServicesLoading(false); });
+    loadServices();
+    window.addEventListener('website-content-updated', loadServices);
+    return () => { active = false; window.removeEventListener('website-content-updated', loadServices); };
   }, []);
 
   const handleBookService = (service) => {
@@ -33,9 +41,9 @@ export default function Home() {
   };
 
   return (
-    <div className="bg-white">
+    <div className="bg-white flex flex-col">
       {/* 1. MINIMALIST SPLIT-SCREEN HERO SECTION */}
-      <section className="relative overflow-hidden bg-hero-radial pt-10 pb-16 lg:pt-14 lg:pb-24 border-b border-slate-100">
+      <section style={{ order: homepageSections.order?.hero ?? 0 }} className="relative overflow-hidden bg-hero-radial pt-10 pb-16 lg:pt-14 lg:pb-24 border-b border-slate-100">
         <EngineeringBackground variant="hero" />
 
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
@@ -48,7 +56,7 @@ export default function Home() {
                 transition={{ duration: 0.45, ease: HERO_EASE }}
               >
                 <span className="inline-block text-[11px] font-semibold uppercase tracking-[0.18em] text-brand-blue">
-                  AUTHORISED CHANNEL PARTNER · SALEM, TAMIL NADU
+                  {homepageSections.heroBadge || ''}
                 </span>
               </motion.div>
 
@@ -103,12 +111,12 @@ export default function Home() {
                 className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs font-medium text-brand-navy pt-1"
               >
                 <Phone className="w-3.5 h-3.5 text-brand-blue" />
-                <a href={`tel:${companyData.primaryPhone}`} className="hover:text-brand-orange transition-colors">
-                  91597 87878
+                <a href={`tel:+91${String(companyData.primaryPhone || '').replace(/\D/g, '').replace(/^91/, '')}`} className="hover:text-brand-orange transition-colors">
+                  {formatPhone(companyData.primaryPhone)}
                 </a>
                 <span className="text-slate-300">|</span>
-                <a href={`tel:${companyData.secondaryPhone}`} className="hover:text-brand-orange transition-colors">
-                  94866 66645
+                <a href={`tel:+91${String(companyData.secondaryPhone || '').replace(/\D/g, '').replace(/^91/, '')}`} className="hover:text-brand-orange transition-colors">
+                  {formatPhone(companyData.secondaryPhone)}
                 </a>
               </motion.div>
 
@@ -148,10 +156,10 @@ export default function Home() {
       </section>
 
       {/* 2. AUTHORISED BRANDS SHOWCASE */}
-      <BrandMarquee />
+      <BrandMarquee order={homepageSections.order?.brands ?? 1} />
 
       {/* 3. ABOUT TRUE POWER SOLUTIONS (Opposite Side Scroll Reveals) */}
-      <section className="relative py-20 lg:py-24 bg-brand-light/70 overflow-hidden">
+      <section style={{ order: homepageSections.order?.about ?? 2 }} className="relative py-20 lg:py-24 bg-brand-light/70 overflow-hidden">
         <EngineeringBackground variant="light" />
 
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
@@ -187,13 +195,7 @@ export default function Home() {
                 Reliable Water Solutions. Powerful Performance.
               </h2>
 
-              <p className="text-sm sm:text-base text-brand-dark/90 leading-relaxed">
-                TRUE POWER SOLUTIONS provides professional water pump and water management solutions, supporting customers with quality products, technical guidance, installation, servicing and maintenance.
-              </p>
-
-              <p className="text-sm text-brand-slate leading-relaxed">
-                As an authorised channel partner for leading brands, we deliver reliable products and dependable engineering support for residential, commercial, and industrial applications.
-              </p>
+              <p className="text-sm sm:text-base text-brand-dark/90 leading-relaxed">{companyData.description}</p>
 
               <div className="pt-2 grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
                 <div className="p-4 rounded-2xl bg-white border border-slate-200/70">
@@ -221,39 +223,54 @@ export default function Home() {
       </section>
 
       {/* 4. SERVICES SECTION */}
-      <section className="relative py-20 lg:py-24 bg-white overflow-hidden">
+      <section hidden={homepageSections.servicesVisible === false} style={{ order: homepageSections.order?.services ?? 3 }} className="relative py-20 lg:py-24 bg-white overflow-hidden">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
-          <Reveal className="flex flex-col sm:flex-row justify-between items-start sm:items-end mb-12 gap-4">
-            <div>
+          <Reveal className="flex flex-col sm:flex-row justify-between items-start sm:items-end mb-10 gap-4">
+            <div className="max-w-2xl">
               <span className="text-[11px] font-semibold uppercase tracking-[0.18em] text-brand-blue">
-                Technical Services
+                WHAT WE DO
               </span>
               <h2 className="mt-2 font-heading font-bold text-2xl sm:text-3xl text-brand-navy">
-                Certified Installation, Repair &amp; Maintenance
+                {homepageSections.servicesTitle || 'Complete Pump, Water & Heating Solutions'}
               </h2>
+              <p className="mt-2.5 text-sm text-brand-slate leading-relaxed">
+                From pressure pump installation and servicing to water treatment, heating and automation, True Power Solutions provides reliable solutions for residential and commercial requirements.
+              </p>
             </div>
 
             <Link
               to="/services"
-              className="group inline-flex items-center space-x-1.5 text-xs font-semibold text-brand-blue hover:text-brand-orange transition-colors"
+              className="group inline-flex items-center space-x-1.5 text-xs font-semibold text-brand-blue hover:text-brand-orange transition-colors shrink-0"
             >
-              <span>View All 10 Services</span>
+              <span>{homepageSections.servicesLinkLabel || 'View All Services'}</span>
               <ArrowRight className="w-3.5 h-3.5 transition-transform duration-200 group-hover:translate-x-1" />
             </Link>
           </Reveal>
 
-          <StaggerContainer className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
-            {services.slice(0, 6).map((service) => (
+          {servicesLoading ? (
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6" aria-label="Loading services">
+              {[1, 2, 3].map((item) => (
+                <div key={item} className="h-72 rounded-2xl border border-slate-200/70 bg-white overflow-hidden">
+                  <div className="h-40 w-full tps-shimmer" />
+                  <div className="p-5 space-y-2.5">
+                    <div className="h-4 w-2/3 rounded tps-shimmer" />
+                    <div className="h-3 w-full rounded tps-shimmer" />
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : services.length ? <StaggerContainer className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+            {(services.filter((service) => service.featured).length ? services.filter((service) => service.featured) : services).slice(0, 6).map((service) => (
               <StaggerItem key={service.id}>
                 <ServiceCard service={service} onBookService={handleBookService} />
               </StaggerItem>
             ))}
-          </StaggerContainer>
+          </StaggerContainer> : <p className="rounded-2xl border border-slate-200 bg-slate-50 p-6 text-sm text-brand-slate">Our service catalogue is being updated. Please contact us for current availability.</p>}
         </div>
       </section>
 
       {/* 5. WHY CHOOSE US (Deep Navy Premium Section with Electronic Engineering Background) */}
-      <section className="relative py-20 lg:py-24 bg-brand-navy text-white overflow-hidden">
+      <section hidden={homepageSections.whyVisible === false} style={{ order: homepageSections.order?.why ?? 4 }} className="relative py-20 lg:py-24 bg-brand-navy text-white overflow-hidden">
         <EngineeringBackground variant="navy" />
 
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
@@ -262,7 +279,7 @@ export default function Home() {
               The True Power Standard
             </span>
             <h2 className="mt-2 font-heading font-bold text-2xl sm:text-3xl lg:text-4xl text-white">
-              Why Customers &amp; Businesses Rely on Us
+              {homepageSections.whyChooseUsTitle || 'Why Customers & Businesses Rely on Us'}
             </h2>
           </Reveal>
 
@@ -285,12 +302,12 @@ export default function Home() {
       </section>
 
       {/* 7. MINIMALIST CONSULTATION CTA */}
-      <section className="py-20 bg-white">
+      <section style={{ order: homepageSections.order?.consultation ?? 5 }} className="py-20 bg-white">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <Reveal className="bg-brand-light rounded-3xl border border-slate-200/70 p-8 sm:p-12 flex flex-col lg:flex-row items-start lg:items-center justify-between gap-8">
             <div className="space-y-2.5 max-w-xl">
               <span className="text-[11px] font-semibold uppercase tracking-[0.18em] text-brand-orange">
-                Technical Consultation · Salem
+                {homepageSections.consultationBadge || ''}
               </span>
               <h3 className="font-heading font-bold text-2xl sm:text-3xl text-brand-navy">
                 Need Help Selecting the Right Water System?
@@ -302,11 +319,11 @@ export default function Home() {
 
             <div className="flex flex-col sm:flex-row gap-3 w-full lg:w-auto shrink-0">
               <a
-                href={`tel:${companyData.primaryPhone}`}
+                href={`tel:+91${String(companyData.primaryPhone || '').replace(/\D/g, '').replace(/^91/, '')}`}
                 className="inline-flex items-center justify-center space-x-2 px-6 py-3.5 rounded-full text-xs font-bold text-white bg-brand-navy hover:bg-brand-blue transition-colors"
               >
                 <Phone className="w-3.5 h-3.5 text-brand-orange" />
-                <span>+91 91597 87878</span>
+                <span>{formatPhone(companyData.primaryPhone)}</span>
               </a>
 
               <Link

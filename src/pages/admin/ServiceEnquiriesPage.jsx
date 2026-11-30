@@ -16,6 +16,7 @@ import CustomSelect from '../../components/admin/CustomSelect';
 import { useToast } from '../../components/admin/FeedbackModals';
 import { AdminModal, DetailDrawer } from '../../components/admin/AdminModal';
 import { formatDate, formatInputDate, inputCls, labelCls } from '../../utils/crmUtils';
+import { validateMobileNumber, validateEmail, extractApiError } from '../../utils/validation';
 
 const ENQUIRY_STATUSES = [
   'New',
@@ -284,18 +285,30 @@ export default function ServiceEnquiriesPage() {
   const handleCreateEnquiry = async (e) => {
     e.preventDefault();
     if (savingEnquiry) return;
+    if (!createForm.customerName?.trim()) {
+      return setEnquiryError('Customer name is required.');
+    }
+    const phoneErr = validateMobileNumber(createForm.phone, { required: true, label: 'mobile number' });
+    if (phoneErr) return setEnquiryError(phoneErr);
+    const emailErr = validateEmail(createForm.email, { required: false });
+    if (emailErr) return setEnquiryError(emailErr);
+
     setEnquiryError('');
     setSavingEnquiry(true);
     try {
       if (editingEnquiry) {
         await api.updateServiceEnquiry(editingEnquiry.id || editingEnquiry._id, createForm);
+        toast.success('Service enquiry updated successfully.');
       } else {
         await api.createServiceEnquiry({ ...createForm, submissionToken });
+        toast.success('Service enquiry created successfully.');
       }
       setCreateOpen(false);
       fetchEnquiries(editingEnquiry ? undefined : 1);
     } catch (err) {
-      setEnquiryError(err?.response?.data?.message || 'Failed to save service enquiry');
+      const msg = extractApiError(err, 'Failed to save service enquiry.');
+      setEnquiryError(msg);
+      toast.error(msg);
     } finally {
       setSavingEnquiry(false);
     }
@@ -504,6 +517,7 @@ export default function ServiceEnquiriesPage() {
           {
             label: 'Approve',
             icon: UserCheck,
+            show: (row) => row.approvalStatus !== 'Approved',
             onClick: async (row) => {
               await api.updateServiceEnquiryApproval(row.id, { approvalStatus: 'Approved' });
               toast.success(`${row.enquiryId} Approved`);
@@ -513,6 +527,7 @@ export default function ServiceEnquiriesPage() {
           {
             label: 'Reject',
             icon: MessageSquare,
+            show: (row) => row.approvalStatus !== 'Rejected',
             onClick: async (row) => {
               await api.updateServiceEnquiryApproval(row.id, { approvalStatus: 'Rejected', rejectionReason: 'Rejected via admin table' });
               toast.warning(`${row.enquiryId} Rejected`);
@@ -522,6 +537,7 @@ export default function ServiceEnquiriesPage() {
           {
             label: 'Convert to Booking',
             icon: CalendarCheck,
+            show: (row) => row.status !== 'Converted' && !row.convertedBooking,
             onClick: async (row) => {
               const full = await api.getServiceEnquiry(row.id);
               setSelected(full);

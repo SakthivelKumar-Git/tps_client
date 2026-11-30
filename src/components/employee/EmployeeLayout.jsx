@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { NavLink, Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import ErrorBoundary from '../ErrorBoundary';
+import { GlobalLoader } from '../common/Loaders';
 import {
   Home,
   Wrench,
@@ -58,9 +59,11 @@ export default function EmployeeLayout() {
 
   if (loading || !isAuthenticated) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-[#F4F7FC] dark:bg-[#111218] text-xs font-semibold text-[#64748B]">
-        Loading Employee Portal...
-      </div>
+      <GlobalLoader
+        variant="fullscreen"
+        title="Employee Self-Service Portal"
+        subtitle="Syncing your assigned workspace..."
+      />
     );
   }
 
@@ -95,19 +98,19 @@ export default function EmployeeLayout() {
       items: [
         {
           label: 'My Leads',
-          path: '/admin/leads',
+          path: '/employee/leads',
           icon: LayoutDashboard,
           show: hasAnyPermission('leads.viewOwn', 'leads.viewTeam', 'leads.viewAll')
         },
         {
           label: 'My Customers',
-          path: '/admin/customers',
+          path: '/employee/customers',
           icon: User,
           show: hasAnyPermission('customers.viewAssigned', 'customers.viewAll')
         },
         {
           label: 'Follow-ups',
-          path: '/admin/followups',
+          path: '/employee/follow-ups',
           icon: CalendarClock,
           show: hasAnyPermission('followups.viewOwn', 'followups.viewAll')
         }

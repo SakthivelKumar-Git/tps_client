@@ -4,6 +4,7 @@ import { ArrowRight } from 'lucide-react';
 import EngineeringBackground from '../components/EngineeringBackground';
 import { Reveal, StaggerContainer, StaggerItem } from '../components/MotionPrimitives';
 import { useCompany } from '../context/CompanyContext';
+import { apiAssetUrl } from '../services/api';
 
 export default function Brands() {
   const { brands } = useCompany();
@@ -15,7 +16,7 @@ export default function Brands() {
         <div className="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8 text-center relative z-10">
           <Reveal>
             <span className="text-[11px] font-semibold uppercase tracking-[0.18em] text-brand-blue">
-              Authorised Channel Partnership
+              Our Brand Partners
             </span>
             <h1 className="mt-3 font-heading font-bold text-3xl sm:text-4xl text-brand-navy">
               Our Authorised Engineering Brands
@@ -35,8 +36,8 @@ export default function Brands() {
                 <div>
                   <div className="h-16 w-full flex items-center justify-start px-4 mb-5 bg-brand-light/60 rounded-xl border border-slate-100">
                     <img
-                      src={brand.logoUrl}
-                      alt={`${brand.name} Authorised Channel Partner`}
+                      src={apiAssetUrl(brand.logoUrl)}
+                      alt={`${brand.name} brand logo`}
                       className="max-h-10 max-w-[85%] object-contain transition-transform duration-300 group-hover:scale-105"
                     />
                   </div>

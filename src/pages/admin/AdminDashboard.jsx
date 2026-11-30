@@ -29,8 +29,7 @@ import {
   ArrowUpRight,
   TrendingUp,
   TrendingDown,
-  RefreshCw,
-  Database
+  RefreshCw
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import CustomSelect from '../../components/admin/CustomSelect';
@@ -167,18 +166,6 @@ export default function AdminDashboard() {
             <h1 className="font-heading font-bold text-2xl sm:text-3xl text-[#172B45] dark:text-[#F5F6FA]">
               {getGreeting()}, {user?.name || 'Admin'}
             </h1>
-            {summary?.database && (
-              <span
-                className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold ${
-                  summary.database === 'mongodb'
-                    ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300'
-                    : 'bg-amber-50 text-amber-700 dark:bg-amber-500/15 dark:text-amber-300'
-                }`}
-              >
-                <Database className="w-3 h-3" />
-                <span>{summary.database === 'mongodb' ? 'MongoDB Live' : 'Fallback Store'}</span>
-              </span>
-            )}
           </div>
           <p className="text-xs sm:text-sm text-[#64748B] dark:text-[#A1A4B3] mt-1">
             Here is your TRUE POWER SOLUTIONS business overview.
@@ -233,6 +220,20 @@ export default function AdminDashboard() {
       </div>
 
       {/* 8 Dynamic KPI Cards */}
+      {loading && !summary ? (
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4" aria-label="Loading dashboard metrics">
+          {[1, 2, 3, 4, 5, 6, 7, 8].map((n) => (
+            <div key={n} className="rounded-2xl border border-[#E5EAF2] dark:border-[#30313D] bg-white dark:bg-[#1D1E26] p-5 space-y-3">
+              <div className="flex items-center justify-between">
+                <div className="h-3 w-24 rounded tps-shimmer" />
+                <div className="h-8 w-8 rounded-xl tps-shimmer" />
+              </div>
+              <div className="h-7 w-20 rounded-lg tps-shimmer" />
+              <div className="h-2.5 w-28 rounded tps-shimmer" />
+            </div>
+          ))}
+        </div>
+      ) : (
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         {kpiCards.map((card) => {
           const Icon = card.icon;
@@ -317,6 +318,7 @@ export default function AdminDashboard() {
           );
         })}
       </div>
+      )}
 
       {/* 6 Recharts Analytics */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">

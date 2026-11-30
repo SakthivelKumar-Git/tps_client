@@ -1,6 +1,7 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import { NavLink, Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import ErrorBoundary from '../ErrorBoundary';
+import { GlobalLoader } from '../common/Loaders';
 import {
   LayoutDashboard,
   Users,
@@ -56,6 +57,7 @@ import { useTheme } from '../../context/ThemeContext';
 import { useCrmCache } from '../../context/CrmCacheContext';
 import { api } from '../../services/api';
 import { formatDate } from '../../utils/crmUtils';
+import { handleNotificationNavigation } from '../../utils/notificationNav';
 import { registerNotificationWorker, showOsNotification } from '../../utils/pushNotifications';
 
 const NAV_GROUPS = [
@@ -117,14 +119,27 @@ const NAV_GROUPS = [
     id: 'master',
     label: 'MASTER DATA',
     items: [
-      { label: 'Public Website Services', path: '/admin/public-services', icon: Wrench, perms: ['master.create', 'master.edit'] },
-      { label: 'Brands', path: '/admin/brands', icon: Tags, perms: ['master.create', 'master.edit'] },
+      { label: 'Public Website Services', path: '/admin/public-services', icon: Wrench, perms: ['website.manage'] },
+      { label: 'Brands', path: '/admin/brands', icon: Tags, perms: ['website.manage'] },
       { label: 'Products', path: '/admin/products', icon: Package, perms: ['master.create', 'master.edit'] },
       { label: 'Product Categories', path: '/admin/product-categories', icon: Layers, perms: ['master.create', 'master.edit'] },
       { label: 'Subcategories', path: '/admin/subcategories', icon: Layers, perms: ['master.create', 'master.edit'] },
-      { label: 'Service Categories', path: '/admin/service-categories', icon: Grid, perms: ['master.create', 'master.edit'] },
+      { label: 'Service Categories', path: '/admin/service-categories', icon: Grid, perms: ['website.manage'] },
       { label: 'Service Types', path: '/admin/service-types', icon: Settings2, perms: ['master.create', 'master.edit'] },
       { label: 'Service Areas', path: '/admin/service-areas', icon: MapPin, perms: ['master.create', 'master.edit'] }
+    ]
+  },
+  {
+    id: 'website',
+    label: 'WEBSITE MANAGEMENT',
+    items: [
+      { label: 'Company Profile', path: '/admin/website/profile', icon: Building2, perms: ['website.manage'] },
+      { label: 'Contact Information', path: '/admin/website/contact', icon: Smartphone, perms: ['website.manage'] },
+      { label: 'Footer Management', path: '/admin/website/footer', icon: Layers, perms: ['website.manage'] },
+      { label: 'Brand Management', path: '/admin/brands', icon: Tags, perms: ['website.manage'] },
+      { label: 'Service Management', path: '/admin/public-services', icon: Wrench, perms: ['website.manage'] },
+      { label: 'Homepage Sections', path: '/admin/website/homepage', icon: LayoutDashboard, perms: ['website.manage'] },
+      { label: 'Social Media Links', path: '/admin/website/social', icon: ExternalLink, perms: ['website.manage'] }
     ]
   },
   {
@@ -234,8 +249,20 @@ export default function AdminLayout({ children }) {
       if (profileRef.current && !profileRef.current.contains(e.target)) setShowProfileMenu(false);
       if (quickAccessRef.current && !quickAccessRef.current.contains(e.target)) setShowQuickAccess(false);
     };
+    const handleEscape = (e) => {
+      if (e.key === 'Escape') {
+        setSearchOpen(false);
+        setShowNotifications(false);
+        setShowProfileMenu(false);
+        setShowQuickAccess(false);
+      }
+    };
     document.addEventListener('mousedown', handleOutside);
-    return () => document.removeEventListener('mousedown', handleOutside);
+    document.addEventListener('keydown', handleEscape);
+    return () => {
+      document.removeEventListener('mousedown', handleOutside);
+      document.removeEventListener('keydown', handleEscape);
+    };
   }, []);
 
   const lastSeenNotifRef = useRef(null);
@@ -293,17 +320,16 @@ export default function AdminLayout({ children }) {
   }, [searchQuery]);
 
   const handleMarkNotificationRead = async (n) => {
-    try {
-      if (!n.isRead) {
-        await api.markNotificationRead(n.id || n._id);
-        setNotifications((prev) => prev.map((x) => ((x.id || x._id) === (n.id || n._id) ? { ...x, isRead: true } : x)));
+    setShowNotifications(false);
+    await handleNotificationNavigation(n, {
+      pathname: location.pathname,
+      navigate,
+      hasAnyPermission,
+      onMarkedRead: (id) => {
+        setNotifications((prev) => prev.map((x) => ((x.id || x._id) === id ? { ...x, isRead: true } : x)));
         setUnreadCount((c) => Math.max(0, c - 1));
       }
-      setShowNotifications(false);
-      if (n.link) navigate(n.link);
-    } catch {
-      if (n.link) navigate(n.link);
-    }
+    });
   };
 
   const handleMarkAllRead = async () => {
@@ -322,32 +348,42 @@ export default function AdminLayout({ children }) {
     navigate('/admin/login', { replace: true });
   };
 
-  const QUICK_SHORTCUTS = [
-    { label: 'Dashboard', path: '/admin/dashboard', icon: LayoutDashboard, color: 'text-[#6255F5] bg-[#6255F5]/10', perms: ['leads.viewAll', 'leads.viewTeam', 'leads.viewOwn', 'services.viewAll', 'services.viewAssigned'] },
-    { label: 'Leads', path: '/admin/leads', icon: ClipboardList, color: 'text-blue-600 bg-blue-500/10', perms: ['leads.viewAll', 'leads.viewTeam', 'leads.viewOwn'] },
-    { label: 'Services', path: '/admin/service-enquiries', icon: Wrench, color: 'text-amber-600 bg-amber-500/10', perms: ['services.viewAll', 'services.viewAssigned'] },
-    { label: 'Follow-ups', path: '/admin/followups', icon: BellRing, color: 'text-emerald-600 bg-emerald-500/10', perms: ['followups.viewAll', 'followups.viewOwn'] },
-    { label: 'Customers', path: '/admin/customers', icon: Users, color: 'text-indigo-600 bg-indigo-500/10', perms: ['customers.viewAll', 'customers.viewAssigned'] },
-    { label: 'Products', path: '/admin/products', icon: Package, color: 'text-rose-600 bg-rose-500/10', perms: ['master.view'] }
-  ].filter((item) => !item.perms || hasAnyPermission(...item.perms));
+  const QUICK_SHORTCUTS = useMemo(
+    () =>
+      [
+        { label: 'Dashboard', path: '/admin/dashboard', icon: LayoutDashboard, color: 'text-[#6255F5] bg-[#6255F5]/10', perms: ['leads.viewAll', 'leads.viewTeam', 'leads.viewOwn', 'services.viewAll', 'services.viewAssigned'] },
+        { label: 'Leads', path: '/admin/leads', icon: ClipboardList, color: 'text-blue-600 bg-blue-500/10', perms: ['leads.viewAll', 'leads.viewTeam', 'leads.viewOwn'] },
+        { label: 'Services', path: '/admin/service-enquiries', icon: Wrench, color: 'text-amber-600 bg-amber-500/10', perms: ['services.viewAll', 'services.viewAssigned'] },
+        { label: 'Follow-ups', path: '/admin/followups', icon: BellRing, color: 'text-emerald-600 bg-emerald-500/10', perms: ['followups.viewAll', 'followups.viewOwn'] },
+        { label: 'Customers', path: '/admin/customers', icon: Users, color: 'text-indigo-600 bg-indigo-500/10', perms: ['customers.viewAll', 'customers.viewAssigned'] },
+        { label: 'Products', path: '/admin/products', icon: Package, color: 'text-rose-600 bg-rose-500/10', perms: ['master.view'] }
+      ].filter((item) => !item.perms || hasAnyPermission(...item.perms)),
+    [hasAnyPermission]
+  );
 
-  const toggleGroup = (id) => {
+  const toggleGroup = useCallback((id) => {
     setOpenGroups((prev) => ({ ...prev, [id]: !prev[id] }));
-  };
+  }, []);
 
-  const breadcrumbs = getBreadcrumbs(location.pathname);
-  const todayLabel = new Date().toLocaleDateString('en-IN', {
-    weekday: 'short',
-    day: '2-digit',
-    month: 'short',
-    year: 'numeric'
-  });
+  const breadcrumbs = useMemo(() => getBreadcrumbs(location.pathname), [location.pathname]);
+  const todayLabel = useMemo(
+    () =>
+      new Date().toLocaleDateString('en-IN', {
+        weekday: 'short',
+        day: '2-digit',
+        month: 'short',
+        year: 'numeric'
+      }),
+    []
+  );
 
   if (authLoading || !isAuthenticated) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-[#F4F7FC] dark:bg-[#111218] text-xs font-semibold text-[#64748B] dark:text-[#A1A4B3]">
-        Loading CRM workspace...
-      </div>
+      <GlobalLoader
+        variant="fullscreen"
+        title="TRUE POWER SOLUTIONS CRM"
+        subtitle="Verifying your session & permissions..."
+      />
     );
   }
 
@@ -367,19 +403,16 @@ export default function AdminLayout({ children }) {
             to="/admin/dashboard"
             className={`flex items-center min-w-0 ${isCollapsedDesktop ? 'justify-center' : 'gap-2.5'}`}
           >
-            <img
-              src="/assets/images/tps-logo.png"
-              alt="TRUE POWER SOLUTIONS"
-              className={`object-contain shrink-0 transition-all duration-200 ${
-                isCollapsedDesktop ? 'h-8 w-14' : 'h-9 w-auto max-w-[100px]'
-              }`}
-            />
-            {!isCollapsedDesktop && (
+            {isCollapsedDesktop ? (
+              <div className="w-9 h-9 rounded-xl bg-white/10 border border-white/15 flex items-center justify-center font-heading font-bold text-xs tracking-wider text-white">
+                TPS
+              </div>
+            ) : (
               <div className="min-w-0">
-                <div className="font-heading font-bold text-xs tracking-wide text-white truncate">
+                <div className="font-heading font-bold text-sm tracking-wide text-white truncate">
                   TRUE POWER
                 </div>
-                <div className="text-[10px] text-blue-200/80 dark:text-[#A1A4B3] truncate">
+                <div className="text-[10px] text-blue-200/80 dark:text-[#A1A4B3] tracking-wider truncate">
                   SOLUTIONS CRM
                 </div>
               </div>
@@ -407,27 +440,13 @@ export default function AdminLayout({ children }) {
           )}
         </div>
 
-        {/* Admin Profile Card */}
-        {!isCollapsedDesktop && (
-          <div className="mx-3 mt-3 p-3 rounded-xl bg-white/[0.07] dark:bg-[#242530] border border-white/10 dark:border-[#30313D] flex items-center gap-2.5 shrink-0">
-            <div className="w-8 h-8 rounded-full bg-gradient-to-br from-[#6255F5] to-[#FF8A24] flex items-center justify-center font-heading font-bold text-xs text-white shrink-0">
-              {(user?.name || 'A').charAt(0).toUpperCase()}
-            </div>
-            <div className="min-w-0 flex-1">
-              <div className="text-xs font-semibold text-white truncate">{user?.name || 'Admin'}</div>
-              <div className="text-[10px] text-blue-200/80 dark:text-[#A1A4B3] truncate">
-                {user?.role || 'Super Admin'}
-              </div>
-            </div>
-          </div>
-        )}
-
         {/* Navigation Groups */}
-        <nav className="sidebar-navigation flex-1 min-h-0 overflow-y-auto overflow-x-hidden px-2.5 py-3 space-y-3 scrollbar-none">
+        <nav className="sidebar-navigation flex-1 min-h-0 overflow-y-auto overflow-x-hidden overscroll-contain px-2.5 py-3 space-y-3 scrollbar-none">
           {NAV_GROUPS.map((group) => {
             const visibleItems = group.items.filter((item) => {
               if (item.featureFlag && !user?.featureFlags?.[item.featureFlag]) return false;
-              return !item.perms || hasAnyPermission(...item.perms);
+              const websiteAdmin = ['Admin', 'Super Admin'].includes(user?.role);
+              return !item.perms || websiteAdmin || hasAnyPermission(...item.perms);
             });
             if (visibleItems.length === 0) return null;
             const isOpen = openGroups[group.id] !== false;
@@ -454,7 +473,7 @@ export default function AdminLayout({ children }) {
                         item.badgeKey === 'newServiceEnquiries' ? newServiceEnquiries : 0;
                       return (
                         <NavLink
-                          key={item.path}
+                          key={`${group.id}-${item.label}`}
                           to={item.path}
                           title={isCollapsedDesktop ? item.label : undefined}
                           className={({ isActive }) =>
@@ -488,43 +507,6 @@ export default function AdminLayout({ children }) {
             );
           })}
         </nav>
-
-        {/* Bottom Quick Links */}
-        <div className="p-3 border-t border-white/10 dark:border-[#30313D] space-y-1 shrink-0 bg-[#082B55] dark:bg-[#171821]">
-          <Link
-            to="/employee/home"
-            title="Employee Self-Service Portal"
-            className={`flex items-center ${
-              isCollapsedDesktop ? 'justify-center px-2 py-2' : 'gap-2.5 px-3 py-2'
-            } rounded-xl text-xs text-blue-100/80 dark:text-[#A1A4B3] hover:bg-white/10 dark:hover:bg-[#242530] hover:text-white transition-colors`}
-          >
-            <Smartphone className="w-4 h-4 shrink-0" />
-            {!isCollapsedDesktop && <span className="truncate">Employee Portal</span>}
-          </Link>
-          <a
-            href="/"
-            target="_blank"
-            rel="noreferrer"
-            title="Live Public Website"
-            className={`flex items-center ${
-              isCollapsedDesktop ? 'justify-center px-2 py-2' : 'gap-2.5 px-3 py-2'
-            } rounded-xl text-xs text-blue-100/80 dark:text-[#A1A4B3] hover:bg-white/10 dark:hover:bg-[#242530] hover:text-white transition-colors`}
-          >
-            <ExternalLink className="w-4 h-4 shrink-0" />
-            {!isCollapsedDesktop && <span className="truncate">Live Website</span>}
-          </a>
-          <button
-            type="button"
-            onClick={handleLogout}
-            title="Sign Out"
-            className={`w-full flex items-center ${
-              isCollapsedDesktop ? 'justify-center px-2 py-2' : 'gap-2.5 px-3 py-2'
-            } rounded-xl text-xs text-red-200 hover:bg-red-500/20 hover:text-white transition-colors`}
-          >
-            <LogOut className="w-4 h-4 shrink-0" />
-            {!isCollapsedDesktop && <span className="truncate">Sign Out</span>}
-          </button>
-        </div>
       </div>
     );
   };
@@ -848,46 +830,108 @@ export default function AdminLayout({ children }) {
               </button>
 
               {showProfileMenu && (
-                <div className="absolute right-0 mt-2 w-52 bg-white dark:bg-[#1D1E26] border border-[#E5EAF2] dark:border-[#30313D] rounded-2xl shadow-2xl py-1.5 z-40 text-xs">
-                  <div className="px-4 py-2 border-b border-[#E5EAF2] dark:border-[#30313D]">
-                    <div className="font-semibold text-[#172B45] dark:text-[#F5F6FA] truncate">
-                      {user?.name}
+                <div
+                  role="menu"
+                  className="absolute right-0 mt-2 w-64 max-w-[calc(100vw-2rem)] bg-white dark:bg-[#1D1E26] border border-[#E5EAF2] dark:border-[#30313D] rounded-2xl shadow-2xl py-2 z-50 text-xs overflow-hidden"
+                >
+                  {/* User Information */}
+                  <div className="px-4 py-3 border-b border-[#E5EAF2] dark:border-[#30313D] flex items-center gap-3">
+                    <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-[#6255F5] to-[#0757C8] text-white font-heading font-bold text-sm flex items-center justify-center shrink-0">
+                      {(user?.name || 'A').charAt(0).toUpperCase()}
                     </div>
-                    <div className="text-[11px] text-[#64748B] dark:text-[#A1A4B3] truncate">
-                      {user?.email}
+                    <div className="min-w-0 flex-1">
+                      <div className="font-semibold text-[#172B45] dark:text-[#F5F6FA] truncate">
+                        {user?.name || 'User'}
+                      </div>
+                      <div className="text-[11px] text-[#64748B] dark:text-[#A1A4B3] truncate">
+                        {user?.email || user?.username}
+                      </div>
+                      <span className="inline-block mt-1 px-2 py-0.5 rounded-full bg-[#6255F5]/10 dark:bg-[#7185FF]/15 text-[#6255F5] dark:text-[#7185FF] text-[10px] font-semibold">
+                        {user?.designation || user?.role}
+                      </span>
                     </div>
                   </div>
-                  <Link
-                    to="/admin/settings/profile"
-                    className="block px-4 py-2 hover:bg-[#F4F7FC] dark:hover:bg-[#242530] text-[#172B45] dark:text-[#F5F6FA]"
-                  >
-                    Profile Settings
-                  </Link>
-                  <Link
-                    to="/admin/settings/company"
-                    className="block px-4 py-2 hover:bg-[#F4F7FC] dark:hover:bg-[#242530] text-[#172B45] dark:text-[#F5F6FA]"
-                  >
-                    Company Settings
-                  </Link>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setShowProfileMenu(false);
-                      setShowCustomizer(true);
-                    }}
-                    className="w-full text-left px-4 py-2 hover:bg-[#F4F7FC] dark:hover:bg-[#242530] text-[#172B45] dark:text-[#F5F6FA] flex items-center gap-2"
-                  >
-                    <SlidersHorizontal className="w-3.5 h-3.5 text-[#6255F5]" />
-                    <span>Customize Interface</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handleLogout}
-                    className="w-full text-left px-4 py-2 text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-500/10 flex items-center gap-2 border-t border-[#E5EAF2] dark:border-[#30313D] mt-1 pt-2"
-                  >
-                    <LogOut className="w-3.5 h-3.5" />
-                    <span>Sign Out</span>
-                  </button>
+
+                  {/* General */}
+                  <div className="py-1.5">
+                    <div className="px-4 py-1 text-[10px] font-bold uppercase tracking-wider text-[#94A3B8] dark:text-[#A1A4B3]">
+                      General
+                    </div>
+                    <Link
+                      to="/admin/settings/profile"
+                      role="menuitem"
+                      onClick={() => setShowProfileMenu(false)}
+                      className="px-4 py-2 hover:bg-[#F4F7FC] dark:hover:bg-[#242530] text-[#172B45] dark:text-[#F5F6FA] flex items-center gap-2.5 transition-colors"
+                    >
+                      <UserCircle className="w-3.5 h-3.5 text-[#64748B] dark:text-[#A1A4B3]" />
+                      <span>Profile Settings</span>
+                    </Link>
+                    {hasAnyPermission('settings.manage', '*') && (
+                      <Link
+                        to="/admin/settings/company"
+                        role="menuitem"
+                        onClick={() => setShowProfileMenu(false)}
+                        className="px-4 py-2 hover:bg-[#F4F7FC] dark:hover:bg-[#242530] text-[#172B45] dark:text-[#F5F6FA] flex items-center gap-2.5 transition-colors"
+                      >
+                        <Sliders className="w-3.5 h-3.5 text-[#64748B] dark:text-[#A1A4B3]" />
+                        <span>Company Settings</span>
+                      </Link>
+                    )}
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setShowProfileMenu(false);
+                        setShowCustomizer(true);
+                      }}
+                      className="w-full text-left px-4 py-2 hover:bg-[#F4F7FC] dark:hover:bg-[#242530] text-[#172B45] dark:text-[#F5F6FA] flex items-center gap-2.5 transition-colors"
+                    >
+                      <SlidersHorizontal className="w-3.5 h-3.5 text-[#6255F5] dark:text-[#7185FF]" />
+                      <span>Customize Interface</span>
+                    </button>
+                  </div>
+
+                  {/* Quick Access */}
+                  <div className="py-1.5 border-t border-[#E5EAF2] dark:border-[#30313D]">
+                    <div className="px-4 py-1 text-[10px] font-bold uppercase tracking-wider text-[#94A3B8] dark:text-[#A1A4B3]">
+                      Quick Access
+                    </div>
+                    {user?.portalAccess !== false && Boolean(user?.employeeId || user?.employeeObjectId) && (
+                      <Link
+                        to="/employee/home"
+                        role="menuitem"
+                        onClick={() => setShowProfileMenu(false)}
+                        className="px-4 py-2 hover:bg-[#F4F7FC] dark:hover:bg-[#242530] text-[#172B45] dark:text-[#F5F6FA] flex items-center gap-2.5 transition-colors"
+                      >
+                        <Smartphone className="w-3.5 h-3.5 text-[#0757C8] dark:text-[#7185FF]" />
+                        <span>Employee Portal</span>
+                      </Link>
+                    )}
+                    <a
+                      href="/"
+                      target="_blank"
+                      rel="noreferrer"
+                      role="menuitem"
+                      onClick={() => setShowProfileMenu(false)}
+                      className="px-4 py-2 hover:bg-[#F4F7FC] dark:hover:bg-[#242530] text-[#172B45] dark:text-[#F5F6FA] flex items-center gap-2.5 transition-colors"
+                    >
+                      <ExternalLink className="w-3.5 h-3.5 text-[#64748B] dark:text-[#A1A4B3]" />
+                      <span>Live Website</span>
+                    </a>
+                  </div>
+
+                  {/* Account */}
+                  <div className="pt-1.5 border-t border-[#E5EAF2] dark:border-[#30313D]">
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={handleLogout}
+                      className="w-full text-left px-4 py-2 text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-500/10 flex items-center gap-2.5 font-semibold transition-colors"
+                    >
+                      <LogOut className="w-3.5 h-3.5" />
+                      <span>Sign Out</span>
+                    </button>
+                  </div>
                 </div>
               )}
             </div>

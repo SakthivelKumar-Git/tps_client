@@ -60,6 +60,7 @@ export default function DataTable({
   const [hiddenCols, setHiddenCols] = useState([]);
   const [showColMenu, setShowColMenu] = useState(false);
   const [openMenuRowId, setOpenMenuRowId] = useState(null);
+  const [menuPos, setMenuPos] = useState({ top: 0, right: 0 });
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [deleting, setDeleting] = useState(false);
   const colMenuRef = useRef(null);
@@ -86,8 +87,21 @@ export default function DataTable({
         setOpenMenuRowId(null);
       }
     };
+    const keyHandler = (e) => {
+      if (e.key === 'Escape') {
+        setOpenMenuRowId(null);
+        setShowColMenu(false);
+      }
+    };
+    const scrollHandler = () => setOpenMenuRowId(null);
     document.addEventListener('mousedown', handler);
-    return () => document.removeEventListener('mousedown', handler);
+    document.addEventListener('keydown', keyHandler);
+    window.addEventListener('scroll', scrollHandler, true);
+    return () => {
+      document.removeEventListener('mousedown', handler);
+      document.removeEventListener('keydown', keyHandler);
+      window.removeEventListener('scroll', scrollHandler, true);
+    };
   }, []);
 
   const safeColumns = Array.isArray(columns) ? columns : [];
@@ -360,20 +374,20 @@ export default function DataTable({
             <tbody className="divide-y divide-[#E5EAF2] dark:divide-[#30313D] text-xs">
               {loading ? (
                 Array.from({ length: 6 }).map((_, idx) => (
-                  <tr key={idx} className="animate-pulse">
+                  <tr key={idx}>
                     {selectable && (
                       <td className="py-4 px-4">
-                        <div className="w-4 h-4 rounded bg-slate-200 dark:bg-[#242530]" />
+                        <div className="w-4 h-4 rounded tps-shimmer" />
                       </td>
                     )}
                     {visibleColumns.map((c) => (
                       <td key={c.key} className="py-4 px-4">
-                        <div className="h-3.5 bg-slate-200 dark:bg-[#242530] rounded-lg w-24" />
+                        <div className="h-3.5 rounded-lg w-24 tps-shimmer" />
                       </td>
                     ))}
                     {hasActions && (
                       <td className="py-4 px-4 text-right">
-                        <div className="h-6 w-14 bg-slate-200 dark:bg-[#242530] rounded-lg ml-auto" />
+                        <div className="h-6 w-8 rounded-lg ml-auto tps-shimmer" />
                       </td>
                     )}
                   </tr>
@@ -419,87 +433,130 @@ export default function DataTable({
                       ))}
                       {hasActions && (
                         <td className="py-3.5 px-4 text-right whitespace-nowrap" data-row-menu>
-                          <div className="inline-flex items-center justify-end gap-1 relative">
-                            {onView && (
-                              <button
-                                type="button"
-                                onClick={() => onView(row)}
-                                className="p-1.5 rounded-lg text-[#64748B] dark:text-[#A1A4B3] hover:text-[#0757C8] dark:hover:text-[#7185FF] hover:bg-slate-100 dark:hover:bg-[#242530]"
-                                title="View Details"
+                          <div className="inline-flex items-center justify-end relative">
+                            <button
+                              type="button"
+                              aria-haspopup="menu"
+                              aria-expanded={isMenuOpen}
+                              aria-label="Row Actions"
+                              onClick={(e) => {
+                                if (isMenuOpen) {
+                                  setOpenMenuRowId(null);
+                                  return;
+                                }
+                                const rect = e.currentTarget.getBoundingClientRect();
+                                const openUp = window.innerHeight - rect.bottom < 220;
+                                setMenuPos({
+                                  top: openUp ? undefined : rect.bottom + 6,
+                                  bottom: openUp ? window.innerHeight - rect.top + 6 : undefined,
+                                  right: Math.max(12, window.innerWidth - rect.right)
+                                });
+                                setOpenMenuRowId(rowId);
+                              }}
+                              className="p-1.5 rounded-lg text-[#64748B] dark:text-[#A1A4B3] hover:text-[#172B45] dark:hover:text-white hover:bg-slate-100 dark:hover:bg-[#242530] transition-colors"
+                              title="Options"
+                            >
+                              <MoreHorizontal className="w-4 h-4" />
+                            </button>
+
+                            {isMenuOpen && (
+                              <div
+                                role="menu"
+                                style={{
+                                  position: 'fixed',
+                                  top: menuPos.top,
+                                  bottom: menuPos.bottom,
+                                  right: menuPos.right
+                                }}
+                                className="w-52 max-h-80 overflow-y-auto bg-white dark:bg-[#242530] border border-[#E5EAF2] dark:border-[#30313D] rounded-xl shadow-2xl py-1.5 z-[9990] text-left"
                               >
-                                <Eye className="w-3.5 h-3.5" />
-                              </button>
-                            )}
-                            {onEdit && (
-                              <button
-                                type="button"
-                                onClick={() => onEdit(row)}
-                                className="p-1.5 rounded-lg text-[#64748B] dark:text-[#A1A4B3] hover:text-[#6255F5] dark:hover:text-[#7185FF] hover:bg-slate-100 dark:hover:bg-[#242530]"
-                                title="Edit"
-                              >
-                                <Edit3 className="w-3.5 h-3.5" />
-                              </button>
-                            )}
-                            {onDelete && (
-                              <button
-                                type="button"
-                                onClick={() => setDeleteTarget(row)}
-                                className="p-1.5 rounded-lg text-[#64748B] dark:text-[#A1A4B3] hover:text-red-600 dark:hover:text-red-400 hover:bg-red-50 dark:hover:bg-red-500/10"
-                                title="Delete"
-                              >
-                                <Trash2 className="w-3.5 h-3.5" />
-                              </button>
-                            )}
-                            {(statusOptions.length > 0 || extraRowActions.length > 0) && (
-                              <div className="relative">
-                                <button
-                                  type="button"
-                                  onClick={() => setOpenMenuRowId(isMenuOpen ? null : rowId)}
-                                  className="p-1.5 rounded-lg text-[#64748B] dark:text-[#A1A4B3] hover:text-[#172B45] dark:hover:text-white hover:bg-slate-100 dark:hover:bg-[#242530]"
-                                  title="More Actions"
-                                >
-                                  <MoreHorizontal className="w-4 h-4" />
-                                </button>
-                                {isMenuOpen && (
-                                  <div className="absolute right-0 mt-1 w-48 bg-white dark:bg-[#242530] border border-[#E5EAF2] dark:border-[#30313D] rounded-xl shadow-xl py-1.5 z-30 text-left">
-                                    {extraRowActions.map((act, i) => (
+                                {onView && (
+                                  <button
+                                    type="button"
+                                    role="menuitem"
+                                    onClick={() => {
+                                      setOpenMenuRowId(null);
+                                      onView(row);
+                                    }}
+                                    className="w-full px-3.5 py-2 text-xs font-medium text-[#172B45] dark:text-[#F5F6FA] hover:bg-[#F4F7FC] dark:hover:bg-[#1D1E26] flex items-center gap-2"
+                                  >
+                                    <Eye className="w-3.5 h-3.5 text-[#0757C8] dark:text-[#7185FF]" />
+                                    <span>View Details</span>
+                                  </button>
+                                )}
+                                {onEdit && (
+                                  <button
+                                    type="button"
+                                    role="menuitem"
+                                    onClick={() => {
+                                      setOpenMenuRowId(null);
+                                      onEdit(row);
+                                    }}
+                                    className="w-full px-3.5 py-2 text-xs font-medium text-[#172B45] dark:text-[#F5F6FA] hover:bg-[#F4F7FC] dark:hover:bg-[#1D1E26] flex items-center gap-2"
+                                  >
+                                    <Edit3 className="w-3.5 h-3.5 text-[#6255F5] dark:text-[#7185FF]" />
+                                    <span>Edit</span>
+                                  </button>
+                                )}
+
+                                {extraRowActions
+                                  .filter((act) => (typeof act.show === 'function' ? act.show(row) : true))
+                                  .map((act, i) => (
+                                    <button
+                                      key={i}
+                                      type="button"
+                                      role="menuitem"
+                                      onClick={() => {
+                                        setOpenMenuRowId(null);
+                                        act.onClick(row);
+                                      }}
+                                      className="w-full px-3.5 py-2 text-xs font-medium text-[#172B45] dark:text-[#F5F6FA] hover:bg-[#F4F7FC] dark:hover:bg-[#1D1E26] flex items-center gap-2"
+                                    >
+                                      {act.icon && <act.icon className="w-3.5 h-3.5 text-[#6255F5] dark:text-[#7185FF]" />}
+                                      <span>{act.label}</span>
+                                    </button>
+                                  ))}
+
+                                {statusOptions.length > 0 && onStatusChange && (
+                                  <>
+                                    <div className="px-3.5 py-1 text-[10px] font-bold uppercase tracking-wider text-[#64748B] dark:text-[#A1A4B3] border-t border-[#E5EAF2] dark:border-[#30313D] mt-1 pt-1.5">
+                                      Change Status
+                                    </div>
+                                    {statusOptions.map((st) => (
                                       <button
-                                        key={i}
+                                        key={st}
                                         type="button"
+                                        role="menuitem"
                                         onClick={() => {
                                           setOpenMenuRowId(null);
-                                          act.onClick(row);
+                                          onStatusChange(row, st);
                                         }}
-                                        className="w-full px-3.5 py-2 text-xs font-medium text-[#172B45] dark:text-[#F5F6FA] hover:bg-[#F4F7FC] dark:hover:bg-[#1D1E26] flex items-center gap-2"
+                                        className={`w-full px-3.5 py-1.5 text-xs hover:bg-[#F4F7FC] dark:hover:bg-[#1D1E26] flex items-center justify-between ${
+                                          row.status === st || row.bookingStatus === st
+                                            ? 'font-bold text-[#6255F5] dark:text-[#7185FF]'
+                                            : 'text-[#172B45] dark:text-[#F5F6FA]'
+                                        }`}
                                       >
-                                        {act.icon && <act.icon className="w-3.5 h-3.5 text-[#6255F5] dark:text-[#7185FF]" />}
-                                        <span>{act.label}</span>
+                                        <span>{st}</span>
                                       </button>
                                     ))}
-                                    {statusOptions.length > 0 && onStatusChange && (
-                                      <>
-                                        <div className="px-3.5 py-1 text-[10px] font-bold uppercase tracking-wider text-[#64748B] dark:text-[#A1A4B3] border-t border-[#E5EAF2] dark:border-[#30313D] mt-1 pt-1.5">
-                                          Change Status
-                                        </div>
-                                        {statusOptions.map((st) => (
-                                          <button
-                                            key={st}
-                                            type="button"
-                                            onClick={() => {
-                                              setOpenMenuRowId(null);
-                                              onStatusChange(row, st);
-                                            }}
-                                            className={`w-full px-3.5 py-1.5 text-xs hover:bg-[#F4F7FC] dark:hover:bg-[#1D1E26] flex items-center justify-between ${
-                                              row.status === st || row.bookingStatus === st
-                                                ? 'font-bold text-[#6255F5] dark:text-[#7185FF]'
-                                                : 'text-[#172B45] dark:text-[#F5F6FA]'
-                                            }`}
-                                          >
-                                            <span>{st}</span>
-                                          </button>
-                                        ))}
-                                      </>
-                                    )}
+                                  </>
+                                )}
+
+                                {onDelete && (
+                                  <div className="border-t border-[#E5EAF2] dark:border-[#30313D] mt-1 pt-1">
+                                    <button
+                                      type="button"
+                                      role="menuitem"
+                                      onClick={() => {
+                                        setOpenMenuRowId(null);
+                                        setDeleteTarget(row);
+                                      }}
+                                      className="w-full px-3.5 py-2 text-xs font-semibold text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-500/10 flex items-center gap-2"
+                                    >
+                                      <Trash2 className="w-3.5 h-3.5" />
+                                      <span>Delete</span>
+                                    </button>
                                   </div>
                                 )}
                               </div>

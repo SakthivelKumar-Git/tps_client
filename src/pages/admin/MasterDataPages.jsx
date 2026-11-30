@@ -13,12 +13,13 @@ export function BrandsPage() {
   const [search, setSearch] = useState('');
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState(null);
-  const [form, setForm] = useState({ name: '', category: '', origin: 'India', tagline: '', description: '', authorizedPartner: true, status: 'Active' });
+  const [logoFile, setLogoFile] = useState(null);
+  const [form, setForm] = useState({ name: '', category: '', origin: '', tagline: '', description: '', logoUrl: '', order: 0, featured: false, authorizedPartner: false, status: 'Active' });
 
   const load = async () => {
     setLoading(true);
     try {
-      const list = await api.getBrands();
+      const list = await api.getAdminBrands();
       setBrands(list || []);
     } finally {
       setLoading(false);
@@ -33,10 +34,13 @@ export function BrandsPage() {
 
   const handleSave = async (e) => {
     e.preventDefault();
+    const payload = new FormData();
+    Object.entries(form).forEach(([key, value]) => payload.append(key, value ?? ''));
+    if (logoFile) payload.append('brandLogo', logoFile);
     if (editing) {
-      await api.updateBrand(editing.id, form);
+      await api.updateBrand(editing.id, payload);
     } else {
-      await api.addBrand(form);
+      await api.addBrand(payload);
     }
     setModalOpen(false);
     load();
@@ -57,7 +61,7 @@ export function BrandsPage() {
         loading={loading}
         search={search}
         onSearchChange={setSearch}
-        onEdit={(r) => { setEditing(r); setForm({ ...r }); setModalOpen(true); }}
+        onEdit={(r) => { setEditing(r); setLogoFile(null); setForm({ ...r }); setModalOpen(true); }}
         onDelete={async (r) => { await api.deleteBrand(r.id); load(); }}
         exportFilename="tps-brands"
         columns={[
@@ -70,7 +74,7 @@ export function BrandsPage() {
         primaryAction={
           <button
             type="button"
-            onClick={() => { setEditing(null); setForm({ name: '', category: '', origin: 'India', tagline: '', description: '', authorizedPartner: true, status: 'Active' }); setModalOpen(true); }}
+            onClick={() => { setEditing(null); setLogoFile(null); setForm({ name: '', category: '', origin: '', tagline: '', description: '', logoUrl: '', order: 0, featured: false, authorizedPartner: false, status: 'Active' }); setModalOpen(true); }}
             className="px-4 py-2 rounded-xl bg-[#6255F5] text-white text-xs font-semibold inline-flex items-center gap-1.5"
           >
             <Plus className="w-4 h-4" /> Add Brand
@@ -84,13 +88,18 @@ export function BrandsPage() {
             <div><label className={labelCls}>Brand Name *</label><input required className={inputCls} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></div>
             <div><label className={labelCls}>Category *</label><input required className={inputCls} value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })} /></div>
             <div><label className={labelCls}>Origin Country</label><input className={inputCls} value={form.origin} onChange={(e) => setForm({ ...form, origin: e.target.value })} /></div>
+            <div><label className={labelCls}>Logo URL</label><input className={inputCls} value={form.logoUrl || ''} onChange={(e) => setForm({ ...form, logoUrl: e.target.value })} /></div>
+            <div><label className={labelCls}>Display Order</label><input type="number" min="0" className={inputCls} value={form.order ?? 0} onChange={(e) => setForm({ ...form, order: Number(e.target.value) })} /></div>
             <div>
               <label className={labelCls}>Status</label>
               <CustomSelect searchable={false} value={form.status || 'Active'} onChange={(val) => setForm({ ...form, status: val })} options={['Active', 'Inactive']} />
             </div>
           </div>
+          <div><label className={labelCls}>Upload Logo (JPG, PNG, or WEBP; max 5 MB)</label><input type="file" accept="image/jpeg,image/png,image/webp" className={inputCls} onChange={(e) => setLogoFile(e.target.files?.[0] || null)} /></div>
           <div><label className={labelCls}>Tagline</label><input className={inputCls} value={form.tagline} onChange={(e) => setForm({ ...form, tagline: e.target.value })} /></div>
           <div><label className={labelCls}>Description</label><textarea rows={2} className={inputCls} value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} /></div>
+          <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={Boolean(form.authorizedPartner)} onChange={(e) => setForm({ ...form, authorizedPartner: e.target.checked })} />Authorised partner brand</label>
+          <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={Boolean(form.featured)} onChange={(e) => setForm({ ...form, featured: e.target.checked })} />Feature on homepage</label>
           <div className="flex justify-end gap-2 pt-2">
             <button type="button" onClick={() => setModalOpen(false)} className="px-4 py-2 rounded-xl border text-xs font-semibold">Cancel</button>
             <button type="submit" className="px-5 py-2 rounded-xl bg-[#6255F5] text-white text-xs font-semibold">Save Brand</button>
@@ -470,7 +479,7 @@ export function MasterListPage({ resource, title, subtitle, fields }) {
 
 const emptyService = () => ({
   title: '', category: '', shortDescription: '', description: '', iconName: 'Wrench',
-  imageUrl: '', order: 0, isActive: true
+  imageUrl: '', order: 0, featured: false, isActive: true, pumpModelsText: ''
 });
 
 export function ServiceCatalogPage() {
@@ -519,7 +528,16 @@ export function ServiceCatalogPage() {
     }
     setError('');
     const payload = new FormData();
-    Object.entries(form).forEach(([key, value]) => payload.append(key, value ?? ''));
+    const pumpModels = (Array.isArray(form.pumpModels) ? form.pumpModels : [])
+      .map((item) => ({
+        name: String(item.name || '').trim(),
+        driveType: ['VFD', 'Non-VFD'].includes(item.driveType) ? item.driveType : 'Other',
+        capacity: String(item.capacity || '').trim()
+      }))
+      .filter((item) => item.name);
+    Object.entries({ ...form, pumpModels: JSON.stringify(pumpModels) })
+      .filter(([key]) => key !== 'pumpModelsText')
+      .forEach(([key, value]) => payload.append(key, value ?? ''));
     if (imageFile) payload.append('serviceImage', imageFile);
     try {
       if (editing) await api.updateService(editing.id, payload);
@@ -540,7 +558,8 @@ export function ServiceCatalogPage() {
       {error && !modalOpen && <div role="alert" className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700">{error} <button type="button" onClick={load} className="ml-2 font-semibold underline">Retry</button></div>}
       <DataTable
         title="Services" data={filtered} loading={loading} search={search} onSearchChange={setSearch}
-        onEdit={(service) => { setEditing(service); setForm({ ...emptyService(), ...service }); setImageFile(null); setError(''); setModalOpen(true); }}
+        onEdit={(service) => { setEditing(service); setForm({ ...emptyService(), ...service, pumpModels: Array.isArray(service.pumpModels) ? service.pumpModels : [] }); setImageFile(null); setError(''); setModalOpen(true); }}
+        onDelete={async (service) => { await api.deleteService(service.id); await load(); }}
         exportFilename="tps-public-services"
         columns={[
           { key: 'title', label: 'Service', render: (service) => <span className="font-semibold">{service.title}</span> },
@@ -564,12 +583,76 @@ export function ServiceCatalogPage() {
           </div>
           <div><label className={labelCls}>Short Description *</label><textarea required rows={2} className={inputCls} value={form.shortDescription} onChange={(e) => setForm({ ...form, shortDescription: e.target.value })} /></div>
           <div><label className={labelCls}>Full Description</label><textarea rows={4} className={inputCls} value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} /></div>
+          <div className="space-y-2">
+            <div className="flex items-center justify-between">
+              <label className={labelCls}>Pressure Pump Models</label>
+              <button
+                type="button"
+                onClick={() =>
+                  setForm({
+                    ...form,
+                    pumpModels: [...(Array.isArray(form.pumpModels) ? form.pumpModels : []), { name: '', driveType: 'VFD', capacity: '' }]
+                  })
+                }
+                className="text-xs font-semibold text-[#6255F5] hover:underline"
+              >
+                + Add Pump Model
+              </button>
+            </div>
+            {(Array.isArray(form.pumpModels) ? form.pumpModels : []).map((pm, idx) => (
+              <div key={idx} className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center">
+                <input
+                  type="text"
+                  className={`${inputCls} sm:col-span-5`}
+                  value={pm.name || ''}
+                  onChange={(e) => {
+                    const next = [...form.pumpModels];
+                    next[idx] = { ...pm, name: e.target.value };
+                    setForm({ ...form, pumpModels: next });
+                  }}
+                  placeholder="Model (e.g. CMBE 3-62)"
+                />
+                <select
+                  className={`${inputCls} sm:col-span-3`}
+                  value={pm.driveType || 'Other'}
+                  onChange={(e) => {
+                    const next = [...form.pumpModels];
+                    next[idx] = { ...pm, driveType: e.target.value };
+                    setForm({ ...form, pumpModels: next });
+                  }}
+                >
+                  <option value="VFD">VFD</option>
+                  <option value="Non-VFD">Non-VFD</option>
+                  <option value="Other">Other</option>
+                </select>
+                <input
+                  type="text"
+                  className={`${inputCls} sm:col-span-3`}
+                  value={pm.capacity || ''}
+                  onChange={(e) => {
+                    const next = [...form.pumpModels];
+                    next[idx] = { ...pm, capacity: e.target.value };
+                    setForm({ ...form, pumpModels: next });
+                  }}
+                  placeholder="Capacity"
+                />
+                <button
+                  type="button"
+                  onClick={() => setForm({ ...form, pumpModels: form.pumpModels.filter((_, i) => i !== idx) })}
+                  className="text-xs text-rose-500 hover:text-rose-600 font-semibold sm:col-span-1 text-center"
+                >
+                  ×
+                </button>
+              </div>
+            ))}
+          </div>
           <div>
             <label className={labelCls}>Service Image (JPG, PNG, or WEBP; max 5 MB)</label>
             <input type="file" accept="image/jpeg,image/png,image/webp" className={`${inputCls} file:mr-3 file:rounded file:border-0 file:bg-slate-100 file:px-3 file:py-1`} onChange={(e) => setImageFile(e.target.files?.[0] || null)} />
             {(imageFile || form.imageUrl) && <p className="mt-1 text-xs text-[#64748B]">{imageFile?.name || 'Current image is retained unless a new image is selected.'}</p>}
           </div>
           <div><label className={labelCls}>Publication Status</label><CustomSelect searchable={false} value={form.isActive ? 'Active' : 'Inactive'} onChange={(value) => setForm({ ...form, isActive: value === 'Active' })} options={['Active', 'Inactive']} /></div>
+          <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={Boolean(form.featured)} onChange={(e) => setForm({ ...form, featured: e.target.checked })} />Feature on homepage</label>
           <div className="flex justify-end gap-2 pt-2">
             <button type="button" onClick={() => setModalOpen(false)} className="px-4 py-2 rounded-xl border text-xs font-semibold">Cancel</button>
             <button type="submit" className="px-5 py-2 rounded-xl bg-[#6255F5] text-white text-xs font-semibold">Save Service</button>

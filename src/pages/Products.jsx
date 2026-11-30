@@ -22,14 +22,26 @@ export default function Products() {
   const [isModalOpen, setIsModalOpen] = useState(false);
 
   useEffect(() => {
-    setLoading(true);
-    Promise.all([api.getProducts(), api.getBrands()])
-      .then(([prods, brs]) => {
-        if (Array.isArray(prods)) setProducts(prods);
-        if (Array.isArray(brs)) setBrandsList(brs);
-      })
-      .catch(() => {})
-      .finally(() => setLoading(false));
+    let active = true;
+    const loadCatalog = () => {
+      setLoading(true);
+      Promise.all([api.getProducts({ status: 'Active' }), api.getBrands()])
+        .then(([prods, brs]) => {
+          if (!active) return;
+          if (Array.isArray(prods)) setProducts(prods.filter((p) => p.status !== 'Inactive'));
+          if (Array.isArray(brs)) setBrandsList(brs.filter((b) => b.status !== 'Inactive'));
+        })
+        .catch(() => {})
+        .finally(() => {
+          if (active) setLoading(false);
+        });
+    };
+    loadCatalog();
+    window.addEventListener('website-content-updated', loadCatalog);
+    return () => {
+      active = false;
+      window.removeEventListener('website-content-updated', loadCatalog);
+    };
   }, []);
 
   const categories = [

@@ -91,7 +91,11 @@ export default function SystemAdminPage() {
           <div>
             <div className="text-xs text-[#64748B]">Database Status</div>
             <div className="font-heading font-bold text-lg mt-1 text-emerald-600">
-              {loading ? '...' : `${health?.database?.status || 'unknown'} (${health?.database?.latencyMs ?? '-'}ms)`}
+              {loading
+                ? '...'
+                : ['connected', 'healthy', 'up', 'live'].includes(String(health?.database?.status || '').toLowerCase())
+                  ? `Database is Live (${health?.database?.latencyMs ?? '-'}ms)`
+                  : `${health?.database?.status || 'Disconnected'} (${health?.database?.latencyMs ?? '-'}ms)`}
             </div>
             <div className="text-[11px] text-[#64748B] mt-0.5">{health?.database?.name}</div>
           </div>

@@ -27,6 +27,7 @@ import CustomSelect from '../../components/admin/CustomSelect';
 import { useToast } from '../../components/admin/FeedbackModals';
 import { AdminModal } from '../../components/admin/AdminModal';
 import { formatCurrency, formatDate, inputCls, labelCls, cardCls } from '../../utils/crmUtils';
+import { handleNotificationNavigation } from '../../utils/notificationNav';
 import { isPushSupported, requestAndRegisterPush } from '../../utils/pushNotifications';
 
 // ==================== /employee/home ====================
@@ -856,6 +857,8 @@ export function EmployeeExpensesPage() {
 // ==================== /employee/notifications ====================
 export function EmployeeNotificationsPage() {
   const toast = useToast();
+  const navigate = useNavigate();
+  const { hasAnyPermission } = useAuth();
   const [list, setList] = useState([]);
   const [prefs, setPrefs] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -941,18 +944,27 @@ export function EmployeeNotificationsPage() {
           <div className={`${cardCls} p-8 text-center text-xs text-[#64748B]`}>No notifications right now.</div>
         ) : (
           list.map((n) => (
-            <Link
-              key={n.id}
-              to={n.link || '/employee/notifications'}
-              onClick={() => api.markNotificationRead(n.id).catch(() => {})}
-              className={`${cardCls} p-4 flex items-start justify-between gap-3 hover:border-[#6255F5]/40 transition-colors ${!n.isRead ? 'border-[#6255F5]/40' : 'opacity-80'}`}
+            <button
+              key={n.id || n._id}
+              type="button"
+              onClick={() =>
+                handleNotificationNavigation(n, {
+                  pathname: '/employee/notifications',
+                  navigate,
+                  hasAnyPermission,
+                  toast,
+                  onMarkedRead: (id) =>
+                    setList((prev) => prev.map((x) => ((x.id || x._id) === id ? { ...x, isRead: true } : x)))
+                })
+              }
+              className={`w-full text-left ${cardCls} p-4 flex items-start justify-between gap-3 hover:border-[#6255F5]/40 transition-colors ${!n.isRead ? 'border-[#6255F5]/40' : 'opacity-80'}`}
             >
               <div>
                 <div className="font-bold text-xs">{n.title}</div>
                 <div className="text-xs text-[#64748B] mt-0.5">{n.message}</div>
               </div>
               <span className="text-[11px] text-[#64748B] shrink-0">{formatDate(n.createdAt)}</span>
-            </Link>
+            </button>
           ))
         )}
       </div>

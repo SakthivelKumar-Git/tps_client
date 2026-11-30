@@ -3,17 +3,19 @@ import { Link } from 'react-router-dom';
 import { ArrowRight } from 'lucide-react';
 import { Reveal, StaggerContainer, StaggerItem } from './MotionPrimitives';
 import { useCompany } from '../context/CompanyContext';
+import { apiAssetUrl } from '../services/api';
 
-export default function BrandMarquee() {
+export default function BrandMarquee({ order = 1 }) {
   const { brands, loading } = useCompany();
+  const featuredBrands = brands.some((brand) => brand.featured) ? brands.filter((brand) => brand.featured) : brands;
 
   return (
-    <section className="py-20 bg-white border-y border-slate-100">
+    <section style={{ order }} className="py-20 bg-white border-y border-slate-100">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <Reveal className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-12">
           <div className="max-w-xl">
             <span className="text-[11px] font-semibold uppercase tracking-[0.18em] text-brand-blue">
-              Authorised Channel Partner
+              Our Brand Partners
             </span>
             <h2 className="mt-2 font-heading font-bold text-2xl sm:text-3xl text-brand-navy">
               Global &amp; National Water Engineering Brands
@@ -29,7 +31,7 @@ export default function BrandMarquee() {
         </Reveal>
 
         <StaggerContainer className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4">
-          {brands.map((brand) => (
+          {featuredBrands.map((brand) => (
             <StaggerItem key={brand.id}>
               <Link
                 to={`/products?brand=${encodeURIComponent(brand.name)}`}
@@ -37,8 +39,8 @@ export default function BrandMarquee() {
               >
                 <div className="h-14 w-full flex items-center justify-center p-2 mb-3">
                   <img
-                    src={brand.logoUrl}
-                    alt={`${brand.name} Authorised Partner`}
+                    src={apiAssetUrl(brand.logoUrl)}
+                    alt={`${brand.name} brand logo`}
                     className="max-h-full max-w-[85%] object-contain transition-transform duration-300 group-hover:scale-105"
                     loading="lazy"
                   />

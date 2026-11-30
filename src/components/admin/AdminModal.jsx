@@ -21,10 +21,10 @@ export function AdminModal({ isOpen, onClose, title, subtitle, children, maxWidt
       aria-modal="true"
     >
       <div
-        className={`w-full ${maxWidth} bg-white dark:bg-[#1D1E26] border border-[#E5EAF2] dark:border-[#30313D] rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[92vh]`}
+        className={`w-full ${maxWidth} bg-white dark:bg-[#1D1E26] border border-[#E5EAF2] dark:border-[#30313D] rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[92dvh]`}
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="px-6 py-4 border-b border-[#E5EAF2] dark:border-[#30313D] flex items-center justify-between gap-4">
+        <div className="px-4 sm:px-6 py-4 border-b border-[#E5EAF2] dark:border-[#30313D] flex items-center justify-between gap-4">
           <div>
             <h3 className="font-heading font-bold text-base sm:text-lg text-[#172B45] dark:text-[#F5F6FA]">
               {title}
@@ -41,7 +41,7 @@ export function AdminModal({ isOpen, onClose, title, subtitle, children, maxWidt
             <X className="w-4 h-4" />
           </button>
         </div>
-        <div className="p-6 overflow-y-auto">{children}</div>
+        <div className="p-4 sm:p-6 overflow-y-auto">{children}</div>
       </div>
     </div>
   );

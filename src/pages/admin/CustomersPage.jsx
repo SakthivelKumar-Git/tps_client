@@ -8,6 +8,7 @@ import CustomSelect from '../../components/admin/CustomSelect';
 import { useToast } from '../../components/admin/FeedbackModals';
 import { AdminModal } from '../../components/admin/AdminModal';
 import { formatDate, inputCls, labelCls } from '../../utils/crmUtils';
+import { validateMobileNumber, validateEmail, extractApiError } from '../../utils/validation';
 
 const CUSTOMER_TYPES = ['Residential', 'Commercial', 'Industrial', 'Builder', 'Institutional'];
 
@@ -95,18 +96,35 @@ export default function CustomersPage() {
 
   const handleSave = async (e) => {
     e.preventDefault();
+    if (saving) return;
+    if (!form.name.trim()) {
+      return setFormError('Customer / Business name is required.');
+    }
+    const phoneErr = validateMobileNumber(form.phone, { required: true, label: 'mobile number' });
+    if (phoneErr) return setFormError(phoneErr);
+    if (form.altPhone && form.altPhone.trim()) {
+      const altErr = validateMobileNumber(form.altPhone, { required: false, label: 'alternative mobile number' });
+      if (altErr) return setFormError(altErr);
+    }
+    const emailErr = validateEmail(form.email, { required: false });
+    if (emailErr) return setFormError(emailErr);
+
     setFormError('');
     setSaving(true);
     try {
       if (editing) {
         await api.updateCustomer(editing.id, form);
+        toast.success('Customer updated successfully.');
       } else {
         await api.createCustomer(form);
+        toast.success('Customer created successfully.');
       }
       setModalOpen(false);
       fetchCustomers();
     } catch (err) {
-      setFormError(err?.response?.data?.message || 'Failed to save customer');
+      const msg = extractApiError(err, 'Failed to save customer.');
+      setFormError(msg);
+      toast.error(msg);
     } finally {
       setSaving(false);
     }
@@ -120,7 +138,7 @@ export default function CustomersPage() {
       render: (r) => (
         <button
           type="button"
-          onClick={() => navigate(`/admin/customers/${r.id}`)}
+          onClick={() => navigate(`${window.location.pathname.startsWith('/employee') ? '/employee' : '/admin'}/customers/${r.id}`)}
           className="font-bold text-[#6255F5] dark:text-[#7185FF] hover:underline whitespace-nowrap"
         >
           {r.customerId}
@@ -200,7 +218,7 @@ export default function CustomersPage() {
         filterValues={filters}
         onFilterChange={(k, v) => setFilters((prev) => ({ ...prev, [k]: v }))}
         onClearFilters={() => setFilters({ customerType: 'All', status: 'All' })}
-        onView={(r) => navigate(`/admin/customers/${r.id}`)}
+        onView={(r) => navigate(`${window.location.pathname.startsWith('/employee') ? '/employee' : '/admin'}/customers/${r.id}`)}
         onEdit={openEdit}
         onDelete={async (r) => {
           try {

@@ -82,7 +82,7 @@ export default function Contact() {
                     Authorised Channel Partner
                   </span>
                   <h2 className="mt-1 font-heading font-bold text-2xl text-white">
-                    TRUE POWER SOLUTIONS
+                    {companyData.name || companyData.companyName || 'TRUE POWER SOLUTIONS'}
                   </h2>
                 </div>
 

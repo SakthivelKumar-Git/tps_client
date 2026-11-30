@@ -88,6 +88,85 @@
   border-width: 1.5px !important;
   border-color: #CBD5E1 !important;
 }
+
+/* True Power Solutions Branded Loader & Shimmer Keyframes */
+@keyframes tps-spin-slow {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes tps-spin-reverse {
+  to {
+    transform: rotate(-360deg);
+  }
+}
+
+@keyframes tps-pulse-ring {
+  0%, 100% {
+    transform: scale(0.95);
+    opacity: 0.45;
+  }
+  50% {
+    transform: scale(1.06);
+    opacity: 0.9;
+  }
+}
+
+@keyframes tps-wave-progress {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(220%);
+  }
+}
+
+@keyframes tps-shimmer {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
+
+.tps-spin-slow {
+  animation: tps-spin-slow 2.4s linear infinite;
+}
+
+.tps-spin-reverse {
+  animation: tps-spin-reverse 3.2s linear infinite;
+}
+
+.tps-pulse-ring {
+  animation: tps-pulse-ring 2s ease-in-out infinite;
+}
+
+.tps-wave-progress {
+  animation: tps-wave-progress 1.6s ease-in-out infinite;
+}
+
+.tps-shimmer {
+  background: linear-gradient(90deg, rgba(226, 232, 240, 0.7) 25%, rgba(241, 245, 249, 0.95) 50%, rgba(226, 232, 240, 0.7) 75%);
+  background-size: 200% 100%;
+  animation: tps-shimmer 1.5s infinite linear;
+}
+
+.dark .tps-shimmer {
+  background: linear-gradient(90deg, rgba(36, 37, 48, 0.85) 25%, rgba(48, 49, 61, 0.95) 50%, rgba(36, 37, 48, 0.85) 75%);
+  background-size: 200% 100%;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tps-spin-slow,
+  .tps-spin-reverse,
+  .tps-pulse-ring,
+  .tps-wave-progress,
+  .tps-shimmer {
+    animation: none !important;
+  }
+}
 .dark[data-crm-theme='bordered'] .crm-card {
   border-color: #3F4254 !important;
 }
