@@ -83,10 +83,47 @@
 }
 
 /* CRM Interface Theme Variants */
-[data-crm-theme='bordered'] .crm-card {
+[data-crm-theme='bordered'] .crm-card,
+[data-crm-theme='bordered'] .crm-main .rounded-2xl.border,
+[data-crm-theme='bordered'] .crm-main .rounded-xl.border,
+[data-crm-theme='bordered'] .crm-header {
   box-shadow: none !important;
   border-width: 1.5px !important;
   border-color: #CBD5E1 !important;
+}
+
+.dark[data-crm-theme='bordered'] .crm-card,
+.dark[data-crm-theme='bordered'] .crm-main .rounded-2xl.border,
+.dark[data-crm-theme='bordered'] .crm-main .rounded-xl.border,
+.dark[data-crm-theme='bordered'] .crm-header {
+  box-shadow: none !important;
+  border-width: 1.5px !important;
+  border-color: #3F4254 !important;
+}
+
+[data-crm-theme='bordered'] .crm-main table {
+  border-collapse: separate;
+  border-spacing: 0;
+}
+
+[data-crm-theme='bordered'] .crm-main table th,
+[data-crm-theme='bordered'] .crm-main table td {
+  border-bottom-width: 1px;
+}
+
+[data-crm-theme='semi-dark'] .crm-sidebar {
+  background-color: #181C2E !important;
+  border-color: #2A2F47 !important;
+}
+
+.dark[data-crm-theme='semi-dark'] .crm-sidebar {
+  background-color: #121420 !important;
+  border-color: #26293B !important;
+}
+
+[dir='rtl'] .crm-main th:not(.text-center):not(.text-right):not(.text-end),
+[dir='rtl'] .crm-main td:not(.text-center):not(.text-right):not(.text-end) {
+  text-align: start;
 }
 
 /* True Power Solutions Branded Loader & Shimmer Keyframes */
@@ -166,12 +203,4 @@
   .tps-shimmer {
     animation: none !important;
   }
-}
-.dark[data-crm-theme='bordered'] .crm-card {
-  border-color: #3F4254 !important;
-}
-
-[data-crm-theme='semi-dark'] .crm-sidebar {
-  background-color: #131624 !important;
-  border-color: #262A3E !important;
 }

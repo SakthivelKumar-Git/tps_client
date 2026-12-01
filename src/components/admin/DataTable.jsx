@@ -151,7 +151,7 @@ export default function DataTable({
     }
   };
 
-  const hasActions = onView || onEdit || onDelete || statusOptions.length > 0 || extraRowActions.length > 0;
+  const hasActions = Boolean(onView || onEdit || onDelete || extraRowActions.length > 0);
 
   return (
     <div className="bg-white dark:bg-[#1D1E26] border border-[#E5EAF2] dark:border-[#30313D] rounded-2xl shadow-crm-card dark:shadow-crm-dark overflow-hidden">
@@ -162,13 +162,13 @@ export default function DataTable({
           <div className="flex flex-wrap items-center gap-3 flex-1">
             {onSearchChange && (
               <div className="relative flex-1 min-w-[220px] max-w-sm">
-                <Search className="w-4 h-4 text-[#64748B] dark:text-[#A1A4B3] absolute left-3.5 top-1/2 -translate-y-1/2" />
+                <Search className="w-4 h-4 text-[#64748B] dark:text-[#A1A4B3] absolute start-3.5 top-1/2 -translate-y-1/2" />
                 <input
                   type="text"
                   value={localSearch}
                   onChange={(e) => setLocalSearch(e.target.value)}
                   placeholder={searchPlaceholder}
-                  className="w-full pl-9 pr-8 py-2 rounded-xl border border-[#E5EAF2] dark:border-[#30313D] bg-[#F4F7FC] dark:bg-[#242530] text-xs text-[#172B45] dark:text-[#F5F6FA] placeholder-[#64748B] dark:placeholder-[#A1A4B3] focus:outline-none focus:ring-2 focus:ring-[#6255F5]/40"
+                  className="w-full ps-9 pe-8 py-2 rounded-xl border border-[#E5EAF2] dark:border-[#30313D] bg-[#F4F7FC] dark:bg-[#242530] text-xs text-[#172B45] dark:text-[#F5F6FA] placeholder-[#64748B] dark:placeholder-[#A1A4B3] focus:outline-none focus:ring-2 focus:ring-[#6255F5]/40"
                 />
                 {localSearch && (
                   <button
@@ -208,7 +208,7 @@ export default function DataTable({
                 <span>Columns</span>
               </button>
               {showColMenu && (
-                <div className="absolute right-0 mt-1.5 w-48 bg-white dark:bg-[#242530] border border-[#E5EAF2] dark:border-[#30313D] rounded-xl shadow-xl p-2 z-30 space-y-1">
+                <div className="absolute end-0 mt-1.5 w-48 bg-white dark:bg-[#242530] border border-[#E5EAF2] dark:border-[#30313D] rounded-xl shadow-xl p-2 z-30 space-y-1">
                   {safeColumns.map((col) => (
                     <label
                       key={col.key}
@@ -335,7 +335,7 @@ export default function DataTable({
         </div>
       ) : (
         <div className="overflow-x-auto">
-          <table className="w-full text-left border-collapse">
+          <table className="w-full text-start border-collapse">
             <thead>
               <tr className="bg-[#F4F7FC] dark:bg-[#242530] border-b border-[#E5EAF2] dark:border-[#30313D] text-[11px] font-bold uppercase tracking-wider text-[#64748B] dark:text-[#A1A4B3]">
                 {selectable && (
@@ -368,7 +368,7 @@ export default function DataTable({
                     )}
                   </th>
                 ))}
-                {hasActions && <th className="py-3.5 px-4 text-right whitespace-nowrap">Actions</th>}
+                {hasActions && <th className="py-3.5 px-4 text-end whitespace-nowrap">Actions</th>}
               </tr>
             </thead>
             <tbody className="divide-y divide-[#E5EAF2] dark:divide-[#30313D] text-xs">
@@ -386,8 +386,8 @@ export default function DataTable({
                       </td>
                     ))}
                     {hasActions && (
-                      <td className="py-4 px-4 text-right">
-                        <div className="h-6 w-8 rounded-lg ml-auto tps-shimmer" />
+                      <td className="py-4 px-4 text-end">
+                        <div className="h-6 w-16 rounded-lg ms-auto tps-shimmer" />
                       </td>
                     )}
                   </tr>
@@ -431,139 +431,117 @@ export default function DataTable({
                           {col.render ? col.render(row, rowIndex) : row[col.key] ?? '—'}
                         </td>
                       ))}
-                      {hasActions && (
-                        <td className="py-3.5 px-4 text-right whitespace-nowrap" data-row-menu>
-                          <div className="inline-flex items-center justify-end relative">
-                            <button
-                              type="button"
-                              aria-haspopup="menu"
-                              aria-expanded={isMenuOpen}
-                              aria-label="Row Actions"
-                              onClick={(e) => {
-                                if (isMenuOpen) {
-                                  setOpenMenuRowId(null);
-                                  return;
-                                }
-                                const rect = e.currentTarget.getBoundingClientRect();
-                                const openUp = window.innerHeight - rect.bottom < 220;
-                                setMenuPos({
-                                  top: openUp ? undefined : rect.bottom + 6,
-                                  bottom: openUp ? window.innerHeight - rect.top + 6 : undefined,
-                                  right: Math.max(12, window.innerWidth - rect.right)
-                                });
-                                setOpenMenuRowId(rowId);
-                              }}
-                              className="p-1.5 rounded-lg text-[#64748B] dark:text-[#A1A4B3] hover:text-[#172B45] dark:hover:text-white hover:bg-slate-100 dark:hover:bg-[#242530] transition-colors"
-                              title="Options"
-                            >
-                              <MoreHorizontal className="w-4 h-4" />
-                            </button>
-
-                            {isMenuOpen && (
-                              <div
-                                role="menu"
-                                style={{
-                                  position: 'fixed',
-                                  top: menuPos.top,
-                                  bottom: menuPos.bottom,
-                                  right: menuPos.right
-                                }}
-                                className="w-52 max-h-80 overflow-y-auto bg-white dark:bg-[#242530] border border-[#E5EAF2] dark:border-[#30313D] rounded-xl shadow-2xl py-1.5 z-[9990] text-left"
+                      {hasActions && (() => {
+                        const visibleExtraActions = extraRowActions.filter((act) =>
+                          typeof act.show === 'function' ? act.show(row) : true
+                        );
+                        const hasRowMenu = visibleExtraActions.length > 0 || Boolean(onDelete);
+                        return (
+                        <td className="py-3.5 px-4 text-end whitespace-nowrap" data-row-menu>
+                          <div className="inline-flex items-center justify-end gap-1 relative">
+                            {onView && (
+                              <button
+                                type="button"
+                                onClick={() => onView(row)}
+                                title="View Details"
+                                aria-label="View Details"
+                                className="p-1.5 rounded-lg text-[#0757C8] dark:text-[#7185FF] hover:bg-[#0757C8]/10 dark:hover:bg-[#7185FF]/15 transition-colors"
                               >
-                                {onView && (
-                                  <button
-                                    type="button"
-                                    role="menuitem"
-                                    onClick={() => {
+                                <Eye className="w-4 h-4" />
+                              </button>
+                            )}
+                            {onEdit && (
+                              <button
+                                type="button"
+                                onClick={() => onEdit(row)}
+                                title="Edit"
+                                aria-label="Edit"
+                                className="p-1.5 rounded-lg text-[#6255F5] dark:text-[#7185FF] hover:bg-[#6255F5]/10 dark:hover:bg-[#7185FF]/15 transition-colors"
+                              >
+                                <Edit3 className="w-4 h-4" />
+                              </button>
+                            )}
+                            {hasRowMenu && (
+                              <>
+                                <button
+                                  type="button"
+                                  aria-haspopup="menu"
+                                  aria-expanded={isMenuOpen}
+                                  aria-label="More Actions"
+                                  onClick={(e) => {
+                                    if (isMenuOpen) {
                                       setOpenMenuRowId(null);
-                                      onView(row);
-                                    }}
-                                    className="w-full px-3.5 py-2 text-xs font-medium text-[#172B45] dark:text-[#F5F6FA] hover:bg-[#F4F7FC] dark:hover:bg-[#1D1E26] flex items-center gap-2"
-                                  >
-                                    <Eye className="w-3.5 h-3.5 text-[#0757C8] dark:text-[#7185FF]" />
-                                    <span>View Details</span>
-                                  </button>
-                                )}
-                                {onEdit && (
-                                  <button
-                                    type="button"
-                                    role="menuitem"
-                                    onClick={() => {
-                                      setOpenMenuRowId(null);
-                                      onEdit(row);
-                                    }}
-                                    className="w-full px-3.5 py-2 text-xs font-medium text-[#172B45] dark:text-[#F5F6FA] hover:bg-[#F4F7FC] dark:hover:bg-[#1D1E26] flex items-center gap-2"
-                                  >
-                                    <Edit3 className="w-3.5 h-3.5 text-[#6255F5] dark:text-[#7185FF]" />
-                                    <span>Edit</span>
-                                  </button>
-                                )}
+                                      return;
+                                    }
+                                    const rect = e.currentTarget.getBoundingClientRect();
+                                    const openUp = window.innerHeight - rect.bottom < 220;
+                                    const isRtl = document.documentElement.dir === 'rtl';
+                                    setMenuPos({
+                                      top: openUp ? undefined : rect.bottom + 6,
+                                      bottom: openUp ? window.innerHeight - rect.top + 6 : undefined,
+                                      right: isRtl ? undefined : Math.max(12, window.innerWidth - rect.right),
+                                      left: isRtl ? Math.max(12, rect.left) : undefined
+                                    });
+                                    setOpenMenuRowId(rowId);
+                                  }}
+                                  className="p-1.5 rounded-lg text-[#64748B] dark:text-[#A1A4B3] hover:text-[#172B45] dark:hover:text-white hover:bg-slate-100 dark:hover:bg-[#242530] transition-colors"
+                                  title="More Actions"
+                                >
+                                  <MoreHorizontal className="w-4 h-4" />
+                                </button>
 
-                                {extraRowActions
-                                  .filter((act) => (typeof act.show === 'function' ? act.show(row) : true))
-                                  .map((act, i) => (
-                                    <button
-                                      key={i}
-                                      type="button"
-                                      role="menuitem"
-                                      onClick={() => {
-                                        setOpenMenuRowId(null);
-                                        act.onClick(row);
-                                      }}
-                                      className="w-full px-3.5 py-2 text-xs font-medium text-[#172B45] dark:text-[#F5F6FA] hover:bg-[#F4F7FC] dark:hover:bg-[#1D1E26] flex items-center gap-2"
-                                    >
-                                      {act.icon && <act.icon className="w-3.5 h-3.5 text-[#6255F5] dark:text-[#7185FF]" />}
-                                      <span>{act.label}</span>
-                                    </button>
-                                  ))}
-
-                                {statusOptions.length > 0 && onStatusChange && (
-                                  <>
-                                    <div className="px-3.5 py-1 text-[10px] font-bold uppercase tracking-wider text-[#64748B] dark:text-[#A1A4B3] border-t border-[#E5EAF2] dark:border-[#30313D] mt-1 pt-1.5">
-                                      Change Status
-                                    </div>
-                                    {statusOptions.map((st) => (
+                                {isMenuOpen && (
+                                  <div
+                                    role="menu"
+                                    style={{
+                                      position: 'fixed',
+                                      top: menuPos.top,
+                                      bottom: menuPos.bottom,
+                                      right: menuPos.right,
+                                      left: menuPos.left
+                                    }}
+                                    className="w-48 max-h-72 overflow-y-auto bg-white dark:bg-[#242530] border border-[#E5EAF2] dark:border-[#30313D] rounded-xl shadow-2xl py-1.5 z-[9990] text-start"
+                                  >
+                                    {visibleExtraActions.map((act, i) => (
                                       <button
-                                        key={st}
+                                        key={i}
                                         type="button"
                                         role="menuitem"
                                         onClick={() => {
                                           setOpenMenuRowId(null);
-                                          onStatusChange(row, st);
+                                          act.onClick(row);
                                         }}
-                                        className={`w-full px-3.5 py-1.5 text-xs hover:bg-[#F4F7FC] dark:hover:bg-[#1D1E26] flex items-center justify-between ${
-                                          row.status === st || row.bookingStatus === st
-                                            ? 'font-bold text-[#6255F5] dark:text-[#7185FF]'
-                                            : 'text-[#172B45] dark:text-[#F5F6FA]'
-                                        }`}
+                                        className="w-full px-3.5 py-2 text-xs font-medium text-[#172B45] dark:text-[#F5F6FA] hover:bg-[#F4F7FC] dark:hover:bg-[#1D1E26] flex items-center gap-2.5 transition-colors"
                                       >
-                                        <span>{st}</span>
+                                        {act.icon && <act.icon className="w-4 h-4 text-[#6255F5] dark:text-[#7185FF] shrink-0" />}
+                                        <span className="truncate">{act.label}</span>
                                       </button>
                                     ))}
-                                  </>
-                                )}
 
-                                {onDelete && (
-                                  <div className="border-t border-[#E5EAF2] dark:border-[#30313D] mt-1 pt-1">
-                                    <button
-                                      type="button"
-                                      role="menuitem"
-                                      onClick={() => {
-                                        setOpenMenuRowId(null);
-                                        setDeleteTarget(row);
-                                      }}
-                                      className="w-full px-3.5 py-2 text-xs font-semibold text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-500/10 flex items-center gap-2"
-                                    >
-                                      <Trash2 className="w-3.5 h-3.5" />
-                                      <span>Delete</span>
-                                    </button>
+                                    {onDelete && (
+                                      <div className={visibleExtraActions.length > 0 ? 'border-t border-[#E5EAF2] dark:border-[#30313D] mt-1 pt-1' : ''}>
+                                        <button
+                                          type="button"
+                                          role="menuitem"
+                                          onClick={() => {
+                                            setOpenMenuRowId(null);
+                                            setDeleteTarget(row);
+                                          }}
+                                          className="w-full px-3.5 py-2 text-xs font-semibold text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-500/10 flex items-center gap-2.5 transition-colors"
+                                        >
+                                          <Trash2 className="w-4 h-4 shrink-0" />
+                                          <span>Delete</span>
+                                        </button>
+                                      </div>
+                                    )}
                                   </div>
                                 )}
-                              </div>
+                              </>
                             )}
                           </div>
                         </td>
-                      )}
+                        );
+                      })()}
                     </tr>
                   );
                 })

@@ -1,5 +1,6 @@
-import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
+import React, { useState, useEffect, useLayoutEffect, useRef, useMemo, useCallback } from 'react';
 import { NavLink, Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
+import { useToast } from './FeedbackModals';
 import ErrorBoundary from '../ErrorBoundary';
 import { GlobalLoader } from '../common/Loaders';
 import {
@@ -50,7 +51,10 @@ import {
   Smartphone,
   Zap,
   Monitor,
-  RotateCcw
+  RotateCcw,
+  Check,
+  AlertCircle,
+  Loader2
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useTheme } from '../../context/ThemeContext';
@@ -190,7 +194,8 @@ const getBreadcrumbs = (pathname) => {
 
 export default function AdminLayout({ children }) {
   const { user, logout, isAuthenticated, loading: authLoading, hasAnyPermission } = useAuth();
-  const { isDark, toggleTheme, prefs, updatePreference, resetPreferences } = useTheme();
+  const { isDark, toggleTheme, prefs, saveStatus, saveError, updatePreference, resetPreferences, flushSave } = useTheme();
+  const toast = useToast();
   const crmCache = useCrmCache();
   const location = useLocation();
   const navigate = useNavigate();
@@ -204,6 +209,12 @@ export default function AdminLayout({ children }) {
   const [openGroups, setOpenGroups] = useState(() =>
     Object.fromEntries(NAV_GROUPS.map((g) => [g.id, true]))
   );
+  const [hoveredNavItem, setHoveredNavItem] = useState(null);
+  const [confirmReset, setConfirmReset] = useState(false);
+  const [savingDone, setSavingDone] = useState(false);
+
+  const navScrollRef = useRef(null);
+  const sidebarScrollTopRef = useRef(0);
 
   // Notifications & Service badge polling
   const [notifications, setNotifications] = useState([]);
@@ -240,7 +251,15 @@ export default function AdminLayout({ children }) {
     setShowProfileMenu(false);
     setShowQuickAccess(false);
     setSearchOpen(false);
+    setHoveredNavItem(null);
   }, [location.pathname]);
+
+  // Preserve sidebar scroll position across route navigations and collapse/expand toggles
+  useLayoutEffect(() => {
+    if (navScrollRef.current && sidebarScrollTopRef.current > 0) {
+      navScrollRef.current.scrollTop = sidebarScrollTopRef.current;
+    }
+  }, [location.pathname, collapsed]);
 
   useEffect(() => {
     const handleOutside = (e) => {
@@ -390,7 +409,7 @@ export default function AdminLayout({ children }) {
   const renderSidebarContent = (isMobile = false) => {
     const isCollapsedDesktop = collapsed && !isMobile;
     return (
-      <div className="crm-sidebar flex flex-col h-full w-full overflow-hidden bg-[#082B55] dark:bg-[#171821] text-white border-r border-[#0e396e] dark:border-[#30313D] select-none">
+      <div className="crm-sidebar flex flex-col h-full w-full overflow-hidden bg-[#082B55] dark:bg-[#171821] text-white border-e border-[#0e396e] dark:border-[#30313D] select-none">
         {/* Brand Header */}
         <div
           className={`shrink-0 border-b border-white/10 dark:border-[#30313D] ${
@@ -404,7 +423,7 @@ export default function AdminLayout({ children }) {
             className={`flex items-center min-w-0 ${isCollapsedDesktop ? 'justify-center' : 'gap-2.5'}`}
           >
             {isCollapsedDesktop ? (
-              <div className="w-9 h-9 rounded-xl bg-white/10 border border-white/15 flex items-center justify-center font-heading font-bold text-xs tracking-wider text-white">
+              <div className="w-9 h-9 rounded-xl bg-white/10 border border-white/15 flex items-center justify-center font-heading font-bold text-xs tracking-wider text-white hidden">
                 TPS
               </div>
             ) : (
@@ -441,7 +460,17 @@ export default function AdminLayout({ children }) {
         </div>
 
         {/* Navigation Groups */}
-        <nav className="sidebar-navigation flex-1 min-h-0 overflow-y-auto overflow-x-hidden overscroll-contain px-2.5 py-3 space-y-3 scrollbar-none">
+        <nav
+          ref={!isMobile ? navScrollRef : undefined}
+          onScroll={
+            !isMobile
+              ? (e) => {
+                  sidebarScrollTopRef.current = e.currentTarget.scrollTop;
+                }
+              : undefined
+          }
+          className="sidebar-navigation flex-1 min-h-0 overflow-y-auto overflow-x-hidden overscroll-contain px-2.5 py-3 space-y-3 scrollbar-none"
+        >
           {NAV_GROUPS.map((group) => {
             const visibleItems = group.items.filter((item) => {
               if (item.featureFlag && !user?.featureFlags?.[item.featureFlag]) return false;
@@ -475,7 +504,18 @@ export default function AdminLayout({ children }) {
                         <NavLink
                           key={`${group.id}-${item.label}`}
                           to={item.path}
-                          title={isCollapsedDesktop ? item.label : undefined}
+                          onMouseEnter={
+                            isCollapsedDesktop
+                              ? (e) => {
+                                  const rect = e.currentTarget.getBoundingClientRect();
+                                  setHoveredNavItem({
+                                    label: item.label,
+                                    top: rect.top + rect.height / 2
+                                  });
+                                }
+                              : undefined
+                          }
+                          onMouseLeave={isCollapsedDesktop ? () => setHoveredNavItem(null) : undefined}
                           className={({ isActive }) =>
                             `group relative flex items-center ${
                               isCollapsedDesktop ? 'justify-center px-2 py-2.5' : 'justify-between px-3 py-2'
@@ -496,7 +536,7 @@ export default function AdminLayout({ children }) {
                             </span>
                           )}
                           {badgeCount > 0 && isCollapsedDesktop && (
-                            <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-[#FF8A24]" />
+                            <span className="absolute top-1.5 end-1.5 w-2 h-2 rounded-full bg-[#FF8A24]" />
                           )}
                         </NavLink>
                       );
@@ -522,6 +562,16 @@ export default function AdminLayout({ children }) {
         {renderSidebarContent(false)}
       </aside>
 
+      {/* Collapsed Sidebar Hover Tooltip (outside overflow-hidden so never clipped, works in LTR & RTL) */}
+      {collapsed && hoveredNavItem && (
+        <div
+          style={{ top: hoveredNavItem.top }}
+          className="hidden lg:flex items-center fixed start-[88px] -translate-y-1/2 z-50 pointer-events-none px-2.5 py-1.5 rounded-lg bg-[#0F172A] dark:bg-[#242530] text-white text-xs font-semibold shadow-xl border border-white/10 whitespace-nowrap"
+        >
+          {hoveredNavItem.label}
+        </div>
+      )}
+
       {/* Mobile Drawer */}
       {mobileOpen && (
         <div className="fixed inset-0 z-50 lg:hidden flex">
@@ -545,6 +595,14 @@ export default function AdminLayout({ children }) {
           <div className="fixed top-3 end-4 z-30 flex items-center gap-2 no-print">
             <button
               type="button"
+              onClick={() => setMobileOpen(true)}
+              className="lg:hidden p-2 rounded-xl bg-white dark:bg-[#1D1E26] border border-[#E5EAF2] dark:border-[#30313D] shadow-md text-[#172B45] dark:text-[#F5F6FA] hover:border-[#6255F5]"
+              aria-label="Open menu"
+            >
+              <Menu className="w-4 h-4" />
+            </button>
+            <button
+              type="button"
               onClick={() => updatePreference('navbar', 'sticky')}
               className="px-3 py-1.5 rounded-xl bg-white dark:bg-[#1D1E26] border border-[#E5EAF2] dark:border-[#30313D] shadow-md text-xs font-semibold text-[#172B45] dark:text-[#F5F6FA] hover:border-[#6255F5]"
             >
@@ -555,6 +613,7 @@ export default function AdminLayout({ children }) {
               onClick={() => setShowCustomizer(true)}
               className="p-2 rounded-xl bg-[#6255F5] text-white shadow-md"
               title="Customize Interface"
+              aria-label="Customize Interface"
             >
               <SlidersHorizontal className="w-4 h-4" />
             </button>
@@ -563,7 +622,7 @@ export default function AdminLayout({ children }) {
 
         {/* Topbar */}
         {prefs?.navbar !== 'hidden' && (
-        <header className={`${prefs?.navbar === 'static' ? 'relative' : 'sticky top-0'} z-20 h-16 px-4 sm:px-6 bg-white/95 dark:bg-[#1D1E26]/95 backdrop-blur-md border-b border-[#E5EAF2] dark:border-[#30313D] flex items-center justify-between gap-3 no-print`}>
+        <header className={`crm-header ${prefs?.navbar === 'static' ? 'relative' : 'sticky top-0'} z-20 h-16 px-4 sm:px-6 bg-white/95 dark:bg-[#1D1E26]/95 backdrop-blur-md border-b border-[#E5EAF2] dark:border-[#30313D] flex items-center justify-between gap-3 no-print`}>
           {/* Left: Mobile toggle + Breadcrumb + Global Search */}
           <div className="flex items-center gap-3 min-w-0 flex-1">
             <button
@@ -594,15 +653,15 @@ export default function AdminLayout({ children }) {
             </nav>
 
             {/* Global Search */}
-            <div className="relative flex-1 max-w-md ml-0 xl:ml-3" ref={searchRef}>
-              <Search className="w-4 h-4 text-[#64748B] dark:text-[#A1A4B3] absolute left-3.5 top-1/2 -translate-y-1/2" />
+            <div className="relative flex-1 max-w-md ms-0 xl:ms-3" ref={searchRef}>
+              <Search className="w-4 h-4 text-[#64748B] dark:text-[#A1A4B3] absolute start-3.5 top-1/2 -translate-y-1/2" />
               <input
                 type="text"
                 value={searchQuery}
                 onFocus={() => searchResults.length > 0 && setSearchOpen(true)}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Search leads, customers, phone, TPS-SRV, bookings..."
-                className="w-full pl-9 pr-8 py-2 rounded-xl border border-[#E5EAF2] dark:border-[#30313D] bg-[#F4F7FC] dark:bg-[#242530] text-xs text-[#172B45] dark:text-[#F5F6FA] placeholder-[#64748B] dark:placeholder-[#A1A4B3] focus:outline-none focus:ring-2 focus:ring-[#6255F5]/40"
+                className="w-full ps-9 pe-8 py-2 rounded-xl border border-[#E5EAF2] dark:border-[#30313D] bg-[#F4F7FC] dark:bg-[#242530] text-xs text-[#172B45] dark:text-[#F5F6FA] placeholder-[#64748B] dark:placeholder-[#A1A4B3] focus:outline-none focus:ring-2 focus:ring-[#6255F5]/40"
               />
               {searchQuery && (
                 <button
@@ -612,14 +671,14 @@ export default function AdminLayout({ children }) {
                     setSearchResults([]);
                     setSearchOpen(false);
                   }}
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
+                  className="absolute end-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
                 >
                   <X className="w-3.5 h-3.5" />
                 </button>
               )}
 
               {searchOpen && (
-                <div className="absolute left-0 right-0 mt-1.5 bg-white dark:bg-[#242530] border border-[#E5EAF2] dark:border-[#30313D] rounded-2xl shadow-2xl overflow-hidden z-40 max-h-96 overflow-y-auto">
+                <div className="absolute start-0 end-0 mt-1.5 bg-white dark:bg-[#242530] border border-[#E5EAF2] dark:border-[#30313D] rounded-2xl shadow-2xl overflow-hidden z-40 max-h-96 overflow-y-auto">
                   {searching ? (
                     <div className="p-4 text-xs text-[#64748B] dark:text-[#A1A4B3]">Searching CRM records...</div>
                   ) : searchResults.length === 0 ? (
@@ -637,7 +696,7 @@ export default function AdminLayout({ children }) {
                             setSearchQuery('');
                             navigate(item.link);
                           }}
-                          className="w-full px-4 py-2.5 text-left hover:bg-[#F4F7FC] dark:hover:bg-[#1D1E26] flex items-center justify-between gap-3 transition-colors"
+                          className="w-full px-4 py-2.5 text-start hover:bg-[#F4F7FC] dark:hover:bg-[#1D1E26] flex items-center justify-between gap-3 transition-colors"
                         >
                           <div className="min-w-0">
                             <div className="text-xs font-semibold text-[#172B45] dark:text-[#F5F6FA] truncate">
@@ -694,7 +753,7 @@ export default function AdminLayout({ children }) {
                               setShowQuickAccess(false);
                               navigate(sc.path);
                             }}
-                            className="flex items-center gap-2 p-2 rounded-xl border border-[#E5EAF2] dark:border-[#30313D] hover:border-[#6255F5] dark:hover:border-[#7185FF] hover:bg-[#F4F7FC] dark:hover:bg-[#242530] text-left transition-colors"
+                            className="flex items-center gap-2 p-2 rounded-xl border border-[#E5EAF2] dark:border-[#30313D] hover:border-[#6255F5] dark:hover:border-[#7185FF] hover:bg-[#F4F7FC] dark:hover:bg-[#242530] text-start transition-colors"
                           >
                             <span className={`p-1.5 rounded-lg ${sc.color} shrink-0`}>
                               <Icon className="w-3.5 h-3.5" />
@@ -741,14 +800,14 @@ export default function AdminLayout({ children }) {
               >
                 <Bell className="w-4 h-4" />
                 {unreadCount > 0 && (
-                  <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-[#FF8A24] text-white text-[10px] font-bold flex items-center justify-center">
+                  <span className="absolute -top-1 -end-1 min-w-[18px] h-[18px] px-1 rounded-full bg-[#FF8A24] text-white text-[10px] font-bold flex items-center justify-center">
                     {unreadCount > 99 ? '99+' : unreadCount}
                   </span>
                 )}
               </button>
 
               {showNotifications && (
-                <div className="absolute right-0 mt-2 w-80 sm:w-96 bg-white dark:bg-[#1D1E26] border border-[#E5EAF2] dark:border-[#30313D] rounded-2xl shadow-2xl overflow-hidden z-40">
+                <div className="absolute end-0 mt-2 w-80 sm:w-96 bg-white dark:bg-[#1D1E26] border border-[#E5EAF2] dark:border-[#30313D] rounded-2xl shadow-2xl overflow-hidden z-40">
                   <div className="px-4 py-3 border-b border-[#E5EAF2] dark:border-[#30313D] flex items-center justify-between">
                     <div>
                       <h4 className="font-heading font-bold text-sm text-[#172B45] dark:text-[#F5F6FA]">
@@ -780,7 +839,7 @@ export default function AdminLayout({ children }) {
                           key={n.id || n._id}
                           type="button"
                           onClick={() => handleMarkNotificationRead(n)}
-                          className={`w-full px-4 py-3 text-left hover:bg-[#F4F7FC] dark:hover:bg-[#242530] transition-colors flex items-start gap-2.5 ${
+                          className={`w-full px-4 py-3 text-start hover:bg-[#F4F7FC] dark:hover:bg-[#242530] transition-colors flex items-start gap-2.5 ${
                             !n.isRead ? 'bg-blue-50/40 dark:bg-[#7185FF]/[0.06]' : ''
                           }`}
                         >
@@ -813,12 +872,12 @@ export default function AdminLayout({ children }) {
               <button
                 type="button"
                 onClick={() => setShowProfileMenu((v) => !v)}
-                className="flex items-center gap-2 pl-1.5 pr-2.5 py-1.5 rounded-xl border border-[#E5EAF2] dark:border-[#30313D] bg-[#F4F7FC] dark:bg-[#242530] hover:border-[#6255F5] dark:hover:border-[#7185FF] transition-colors"
+                className="flex items-center gap-2 ps-1.5 pe-2.5 py-1.5 rounded-xl border border-[#E5EAF2] dark:border-[#30313D] bg-[#F4F7FC] dark:bg-[#242530] hover:border-[#6255F5] dark:hover:border-[#7185FF] transition-colors"
               >
                 <div className="w-7 h-7 rounded-lg bg-gradient-to-br from-[#6255F5] to-[#0757C8] text-white font-heading font-bold text-xs flex items-center justify-center">
                   {(user?.name || 'A').charAt(0).toUpperCase()}
                 </div>
-                <div className="hidden sm:block text-left">
+                <div className="hidden sm:block text-start">
                   <div className="text-xs font-semibold text-[#172B45] dark:text-[#F5F6FA] leading-none">
                     {user?.name || 'Admin'}
                   </div>
@@ -832,7 +891,7 @@ export default function AdminLayout({ children }) {
               {showProfileMenu && (
                 <div
                   role="menu"
-                  className="absolute right-0 mt-2 w-64 max-w-[calc(100vw-2rem)] bg-white dark:bg-[#1D1E26] border border-[#E5EAF2] dark:border-[#30313D] rounded-2xl shadow-2xl py-2 z-50 text-xs overflow-hidden"
+                  className="absolute end-0 mt-2 w-64 max-w-[calc(100vw-2rem)] bg-white dark:bg-[#1D1E26] border border-[#E5EAF2] dark:border-[#30313D] rounded-2xl shadow-2xl py-2 z-50 text-xs overflow-hidden"
                 >
                   {/* User Information */}
                   <div className="px-4 py-3 border-b border-[#E5EAF2] dark:border-[#30313D] flex items-center gap-3">
@@ -884,7 +943,7 @@ export default function AdminLayout({ children }) {
                         setShowProfileMenu(false);
                         setShowCustomizer(true);
                       }}
-                      className="w-full text-left px-4 py-2 hover:bg-[#F4F7FC] dark:hover:bg-[#242530] text-[#172B45] dark:text-[#F5F6FA] flex items-center gap-2.5 transition-colors"
+                      className="w-full text-start px-4 py-2 hover:bg-[#F4F7FC] dark:hover:bg-[#242530] text-[#172B45] dark:text-[#F5F6FA] flex items-center gap-2.5 transition-colors"
                     >
                       <SlidersHorizontal className="w-3.5 h-3.5 text-[#6255F5] dark:text-[#7185FF]" />
                       <span>Customize Interface</span>
@@ -926,7 +985,7 @@ export default function AdminLayout({ children }) {
                       type="button"
                       role="menuitem"
                       onClick={handleLogout}
-                      className="w-full text-left px-4 py-2 text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-500/10 flex items-center gap-2.5 font-semibold transition-colors"
+                      className="w-full text-start px-4 py-2 text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-500/10 flex items-center gap-2.5 font-semibold transition-colors"
                     >
                       <LogOut className="w-3.5 h-3.5" />
                       <span>Sign Out</span>
@@ -940,7 +999,7 @@ export default function AdminLayout({ children }) {
         )}
 
         {/* Page Content */}
-        <main className={`flex-1 p-4 sm:p-6 lg:p-7 w-full mx-auto ${prefs?.layout === 'compact' ? 'max-w-7xl' : 'max-w-[1600px]'}`}>
+        <main className={`crm-main flex-1 p-4 sm:p-6 lg:p-7 w-full mx-auto transition-all duration-200 ${prefs?.layout === 'compact' ? 'max-w-[1040px]' : 'max-w-[1600px]'}`}>
           <ErrorBoundary key={location.pathname}>
             {children || <Outlet />}
           </ErrorBoundary>
@@ -952,15 +1011,52 @@ export default function AdminLayout({ children }) {
         <div className="fixed inset-0 z-50 flex justify-end no-print">
           <div className="fixed inset-0 bg-slate-950/40 backdrop-blur-xs" onClick={() => setShowCustomizer(false)} />
           <div className="relative w-80 max-w-[90vw] h-full bg-white dark:bg-[#1D1E26] border-s border-[#E5EAF2] dark:border-[#30313D] shadow-2xl flex flex-col z-10">
-            <div className="px-5 py-4 border-b border-[#E5EAF2] dark:border-[#30313D] flex items-center justify-between">
-              <div>
-                <h3 className="font-heading font-bold text-sm">Customize Interface</h3>
-                <p className="text-[11px] text-[#64748B] dark:text-[#A1A4B3]">Saved automatically to your profile.</p>
+            <div className="px-5 py-4 border-b border-[#E5EAF2] dark:border-[#30313D] flex items-center justify-between gap-2">
+              <div className="min-w-0">
+                <h3 className="font-heading font-bold text-sm text-[#172B45] dark:text-[#F5F6FA]">Customize Interface</h3>
+                <div className="mt-0.5 flex items-center gap-1.5 text-[11px]">
+                  {saveStatus === 'saving' && (
+                    <span className="inline-flex items-center gap-1 text-[#6255F5] dark:text-[#7185FF] font-medium">
+                      <Loader2 className="w-3 h-3 animate-spin" /> Saving to profile...
+                    </span>
+                  )}
+                  {saveStatus === 'saved' && (
+                    <span className="inline-flex items-center gap-1 text-emerald-600 dark:text-emerald-400 font-medium">
+                      <Check className="w-3 h-3" /> Saved to your profile
+                    </span>
+                  )}
+                  {saveStatus === 'error' && (
+                    <span className="inline-flex items-center gap-1 text-red-600 dark:text-red-400 font-medium">
+                      <AlertCircle className="w-3 h-3" /> Sync failed
+                    </span>
+                  )}
+                  {saveStatus === 'idle' && (
+                    <span className="text-[#64748B] dark:text-[#A1A4B3]">Saved automatically to your profile.</span>
+                  )}
+                </div>
               </div>
-              <button type="button" onClick={() => setShowCustomizer(false)} className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-[#242530]">
+              <button
+                type="button"
+                onClick={() => setShowCustomizer(false)}
+                aria-label="Close customizer"
+                className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-[#242530] shrink-0"
+              >
                 <X className="w-4 h-4" />
               </button>
             </div>
+
+            {saveStatus === 'error' && (
+              <div className="mx-5 mt-3 p-2.5 rounded-xl bg-red-50 dark:bg-red-500/10 border border-red-200 dark:border-red-500/30 flex items-center justify-between gap-2 text-[11px] text-red-700 dark:text-red-300">
+                <span className="truncate">{saveError || 'Could not save preferences.'}</span>
+                <button
+                  type="button"
+                  onClick={() => flushSave()}
+                  className="px-2 py-1 rounded-lg bg-red-600 text-white font-semibold shrink-0 hover:bg-red-700"
+                >
+                  Retry
+                </button>
+              </div>
+            )}
 
             <div className="flex-1 overflow-y-auto p-5 space-y-5 text-xs">
               {/* Appearance */}
@@ -1116,21 +1212,74 @@ export default function AdminLayout({ children }) {
               </div>
             </div>
 
-            <div className="p-4 border-t border-[#E5EAF2] dark:border-[#30313D] flex items-center justify-between gap-2">
-              <button
-                type="button"
-                onClick={resetPreferences}
-                className="px-3 py-2 rounded-xl border border-[#E5EAF2] dark:border-[#30313D] text-xs font-semibold inline-flex items-center gap-1.5 hover:bg-slate-50 dark:hover:bg-[#242530]"
-              >
-                <RotateCcw className="w-3.5 h-3.5" /> Reset Defaults
-              </button>
-              <button
-                type="button"
-                onClick={() => setShowCustomizer(false)}
-                className="px-4 py-2 rounded-xl bg-[#6255F5] text-white text-xs font-semibold"
-              >
-                Done
-              </button>
+            <div className="p-4 border-t border-[#E5EAF2] dark:border-[#30313D] space-y-2.5">
+              {confirmReset && (
+                <div className="p-2.5 rounded-xl bg-amber-50 dark:bg-amber-500/10 border border-amber-200 dark:border-amber-500/30 text-[11px] space-y-2">
+                  <div className="font-semibold text-amber-800 dark:text-amber-200">
+                    Reset all interface settings to defaults?
+                  </div>
+                  <div className="flex items-center justify-end gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setConfirmReset(false)}
+                      className="px-2.5 py-1 rounded-lg border border-amber-300 dark:border-amber-500/40 text-amber-800 dark:text-amber-200 font-semibold hover:bg-amber-100/60 dark:hover:bg-amber-500/20"
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        setConfirmReset(false);
+                        const res = await resetPreferences();
+                        if (res?.ok) {
+                          toast.success('Interface settings reset to defaults');
+                        } else {
+                          toast.error(res?.error || 'Failed to save default preferences');
+                        }
+                      }}
+                      className="px-2.5 py-1 rounded-lg bg-amber-600 text-white font-semibold hover:bg-amber-700"
+                    >
+                      Confirm Reset
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              <div className="flex items-center justify-between gap-2">
+                <button
+                  type="button"
+                  onClick={() => setConfirmReset(true)}
+                  disabled={savingDone}
+                  className="px-3 py-2 rounded-xl border border-[#E5EAF2] dark:border-[#30313D] text-xs font-semibold inline-flex items-center gap-1.5 hover:bg-slate-50 dark:hover:bg-[#242530] disabled:opacity-50"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" /> Reset Defaults
+                </button>
+                <button
+                  type="button"
+                  disabled={savingDone}
+                  onClick={async () => {
+                    setSavingDone(true);
+                    const res = await flushSave();
+                    setSavingDone(false);
+                    if (res?.ok) {
+                      toast.success('Interface preferences saved');
+                      setConfirmReset(false);
+                      setShowCustomizer(false);
+                    } else {
+                      toast.error(res?.error || 'Failed to save preferences. Please retry.');
+                    }
+                  }}
+                  className="px-4 py-2 rounded-xl bg-[#6255F5] hover:bg-[#5246e5] text-white text-xs font-semibold inline-flex items-center gap-1.5 disabled:opacity-60"
+                >
+                  {savingDone ? (
+                    <>
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" /> Saving...
+                    </>
+                  ) : (
+                    'Done'
+                  )}
+                </button>
+              </div>
             </div>
           </div>
         </div>

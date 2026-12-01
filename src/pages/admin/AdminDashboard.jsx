@@ -310,7 +310,7 @@ export default function AdminDashboard() {
                       card.featured ? 'text-white/75' : 'text-[#64748B] dark:text-[#A1A4B3]'
                     }`}
                   >
-                    Live DB count
+                    Live count
                   </span>
                 )}
               </div>

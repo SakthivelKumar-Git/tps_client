@@ -137,6 +137,19 @@ export const AuthProvider = ({ children }) => {
 
   const isHrFeatureEnabled = Boolean(user?.featureFlags?.hrManagementEnabled);
 
+  const updateUserPreferences = useCallback((uiPreferences) => {
+    setUser((prev) => {
+      if (!prev) return prev;
+      const updated = { ...prev, uiPreferences };
+      try {
+        localStorage.setItem('tps_user', JSON.stringify(updated));
+      } catch {
+        // ignore storage errors
+      }
+      return updated;
+    });
+  }, []);
+
   return (
     <AuthContext.Provider
       value={{
@@ -150,6 +163,7 @@ export const AuthProvider = ({ children }) => {
         logout,
         refreshMe,
         applySessionUpdate,
+        updateUserPreferences,
         hasPermission,
         hasAnyPermission
       }}

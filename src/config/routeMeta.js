@@ -16,7 +16,7 @@ export const PUBLIC_ROUTES_META = [
     title: 'True Power Solutions',
     description:
       'Authorized sales, installation, and service partner for water pumps, heat pumps, solar water heaters, RO plants, and rainwater filtration systems in Salem.',
-    browserTitle: 'True Power Solutions - Water Pumps, Heating & Water Treatment in Salem',
+    // browserTitle: 'True Power Solutions - Water Pumps, Heating & Water Treatment in Salem',
     portal: 'public',
   },
   {

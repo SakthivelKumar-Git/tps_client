@@ -388,8 +388,6 @@ export default function LeadsPage() {
           await api.deleteLead(r.id);
           fetchLeads();
         }}
-        statusOptions={LEAD_STATUSES}
-        onStatusChange={handleStatusChange}
         extraRowActions={[
           {
             label: 'Schedule Follow-up',

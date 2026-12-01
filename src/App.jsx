@@ -168,7 +168,7 @@ export default function App() {
   return (
     <MotionConfig reducedMotion="user">
       <CrmCacheProvider>
-      <div className="min-h-screen flex flex-col bg-white text-brand-dark overflow-x-hidden selection:bg-brand-orange selection:text-white">
+      <div className="min-h-screen flex flex-col bg-white text-brand-dark overflow-x-clip selection:bg-brand-orange selection:text-white">
         <ScrollToTop />
         <RouteMetaSync />
 
