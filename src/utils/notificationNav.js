@@ -63,11 +63,27 @@ export async function handleNotificationNavigation(
       break;
     case 'FollowUp':
       requiredPerms = ['followups.viewAll', 'followups.viewOwn'];
-      target = isEmployeePortal ? '/employee/follow-ups' : '/admin/followups';
+      target = isEmployeePortal
+        ? relatedId
+          ? `/employee/follow-ups?id=${encodeURIComponent(relatedId)}`
+          : '/employee/follow-ups'
+        : relatedId
+          ? `/admin/followups?id=${encodeURIComponent(relatedId)}`
+          : '/admin/followups';
+      break;
+    case 'Attendance':
+      target = isEmployeePortal ? '/employee/attendance' : '/admin/hr/attendance';
+      break;
+    case 'Leave':
+      target = isEmployeePortal ? '/employee/attendance' : '/admin/hr/leaves';
       break;
     case 'AmcContract':
       requiredPerms = ['master.view'];
       target = isEmployeePortal ? '' : '/admin/amc-expired-report';
+      break;
+    case 'Warranty':
+      requiredPerms = ['master.view'];
+      target = isEmployeePortal ? '' : '/admin/warranty';
       break;
     case 'Expense':
       requiredPerms = ['expenses.viewOwn', 'expenses.viewTeam', 'expenses.viewAll', 'expenses.approve', 'expenses.manage'];

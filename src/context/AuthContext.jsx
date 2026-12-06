@@ -3,6 +3,47 @@ import { api } from '../services/api';
 
 const AuthContext = createContext(null);
 
+export const ADMIN_PORTAL_PERMISSIONS = [
+  'leads.viewAll',
+  'leads.viewTeam',
+  'customers.viewAll',
+  'services.viewAll',
+  'employees.view',
+  'employees.viewTeam',
+  'attendance.viewAll',
+  'attendance.viewTeam',
+  'followups.viewAll',
+  'financials.view',
+  'payroll.viewAll',
+  'payroll.manage',
+  'payslips.generate',
+  'expenses.viewAll',
+  'expenses.viewTeam',
+  'expenses.approve',
+  'expenses.manage',
+  'reports.viewBusiness',
+  'reports.viewTeam',
+  'reports.viewFinancial',
+  'master.view',
+  'website.manage',
+  'users.view',
+  'permissions.manage',
+  'settings.manage',
+  'system.view',
+  'system.manage'
+];
+
+export const canAccessAdminPortal = (user, hasAnyPermission) => {
+  if (!user) return false;
+  if (user.role === 'Super Admin') return true;
+  if (typeof hasAnyPermission === 'function') {
+    return hasAnyPermission(ADMIN_PORTAL_PERMISSIONS);
+  }
+  const perms = user.permissions || [];
+  if (perms.includes('*')) return true;
+  return ADMIN_PORTAL_PERMISSIONS.some((p) => perms.includes(p));
+};
+
 export const getHomeRouteForUser = (user) => {
   if (!user) return '/employee/login';
   if (user.mustChangePassword) return '/employee/change-password';
@@ -150,6 +191,25 @@ export const AuthProvider = ({ children }) => {
     });
   }, []);
 
+  const updateUserTablePreferences = useCallback((tableKey, visibleColumns) => {
+    setUser((prev) => {
+      if (!prev) return prev;
+      const updated = {
+        ...prev,
+        tablePreferences: {
+          ...(prev.tablePreferences || {}),
+          [tableKey]: visibleColumns
+        }
+      };
+      try {
+        localStorage.setItem('tps_user', JSON.stringify(updated));
+      } catch {
+        // ignore storage errors
+      }
+      return updated;
+    });
+  }, []);
+
   return (
     <AuthContext.Provider
       value={{
@@ -164,6 +224,7 @@ export const AuthProvider = ({ children }) => {
         refreshMe,
         applySessionUpdate,
         updateUserPreferences,
+        updateUserTablePreferences,
         hasPermission,
         hasAnyPermission
       }}

@@ -183,6 +183,9 @@ export const api = {
   },
 
   logout: async (refreshToken) => (await client.post('/auth/logout', refreshToken ? { refreshToken } : {})).data,
+  impersonateUser: async (userId) => (await client.post(`/auth/impersonate/${userId}`)).data,
+  exitImpersonation: async () => (await client.post('/auth/exit-impersonation')).data,
+  logPortalSwitch: async (fromPortal, toPortal) => (await client.post('/auth/portal-switch', { fromPortal, toPortal })).data,
   refreshSession: async (refreshToken) => (await client.post('/auth/refresh', refreshToken ? { refreshToken } : {})).data,
   getMe: async () => (await client.get('/auth/me')).data,
   changePassword: async (data) => (await client.post('/auth/change-password', data)).data,
@@ -269,9 +272,13 @@ export const api = {
   deleteWarranty: async (id) => (await client.delete(`/warranties/${id}`)).data,
 
   getAmcs: async (params = {}) => (await client.get('/amc', { params })).data,
+  getAmcById: async (id) => (await client.get(`/amc/${id}`)).data.data,
   createAmc: async (data) => (await client.post('/amc', data)).data,
   updateAmc: async (id, data) => (await client.put(`/amc/${id}`, data)).data,
   renewAmc: async (id, data) => (await client.post(`/amc/${id}/renew`, data)).data,
+  getAmcPayments: async (id) => (await client.get(`/amc/${id}/payments`)).data.data,
+  recordAmcPayment: async (id, data) => (await client.post(`/amc/${id}/payments`, data)).data,
+  updateAmcPayment: async (id, paymentId, data) => (await client.put(`/amc/${id}/payments/${paymentId}`, data)).data,
   deleteAmc: async (id) => (await client.delete(`/amc/${id}`)).data,
 
   // Dealers & Employees
@@ -306,7 +313,11 @@ export const api = {
   subscribePushNotification: async (data) => (await client.post('/notifications/push-subscribe', data)).data,
   runNotificationSweep: async () => (await client.post('/notifications/sweep')).data,
   markNotificationRead: async (id) => (await client.patch(`/notifications/${id}/read`)).data,
+  markNotificationUnread: async (id) => (await client.patch(`/notifications/${id}/unread`)).data,
   markAllNotificationsRead: async () => (await client.patch('/notifications/read-all')).data,
+  clearNotification: async (id) => (await client.delete(`/notifications/${id}`)).data,
+  clearReadNotifications: async () => (await client.delete('/notifications/clear-read')).data,
+  clearAllNotifications: async () => (await client.delete('/notifications/clear-all')).data,
   getCompanySettings: async () => (await client.get('/settings/company')).data.data,
   updateCompanySettings: async (data) => {
     const isFormData = typeof FormData !== 'undefined' && data instanceof FormData;
@@ -362,9 +373,35 @@ export const api = {
     ).data;
   },
   getAttendanceToday: async (params = {}) => (await client.get('/hrms/attendance/today', { params })).data.data,
+  uploadAttendancePhoto: async (blob) => {
+    const fd = new FormData();
+    fd.append('photo', blob, `attendance-${Date.now()}.jpg`);
+    return (await client.post('/hrms/attendance/upload-photo', fd, { headers: { 'Content-Type': 'multipart/form-data' } })).data;
+  },
   checkInAttendance: async (data = {}) => (await client.post('/hrms/attendance/check-in', data)).data,
   checkOutAttendance: async (data = {}) => (await client.post('/hrms/attendance/check-out', data)).data,
   getAttendanceList: async (params = {}) => (await client.get('/hrms/attendance', { params })).data,
+  getAttendanceDashboard: async (params = {}) => (await client.get('/hrms/attendance/dashboard', { params })).data.data,
+  reconcileAttendance: async (date) => (await client.post('/hrms/attendance/reconcile', { date })).data,
+  getHolidays: async (params = {}) => (await client.get('/hrms/holidays', { params })).data.data,
+  createHoliday: async (data) => (await client.post('/hrms/holidays', data)).data,
+  updateHoliday: async (id, data) => (await client.put(`/hrms/holidays/${id}`, data)).data,
+  deleteHoliday: async (id) => (await client.delete(`/hrms/holidays/${id}`)).data,
+  getShifts: async () => (await client.get('/hrms/shifts')).data.data,
+  createShift: async (data) => (await client.post('/hrms/shifts', data)).data,
+  updateShift: async (id, data) => (await client.put(`/hrms/shifts/${id}`, data)).data,
+  deleteShift: async (id) => (await client.delete(`/hrms/shifts/${id}`)).data,
+  getAttendanceSettings: async () => (await client.get('/hrms/attendance/settings')).data.data,
+  updateAttendanceSettings: async (data) => (await client.put('/hrms/attendance/settings', data)).data,
+  getLeaves: async (params = {}) => (await client.get('/hrms/leaves', { params })).data.data,
+  getLeaveBalance: async (params = {}) => (await client.get('/hrms/leaves/balance', { params })).data.data,
+  getLeaveTransactions: async (params = {}) => (await client.get('/hrms/leaves/transactions', { params })).data.data,
+  createLeave: async (data) => (await client.post('/hrms/leaves', data)).data,
+  reviewLeave: async (id, data) => (await client.patch(`/hrms/leaves/${id}/review`, data)).data,
+  cancelLeave: async (id) => (await client.patch(`/hrms/leaves/${id}/cancel`)).data,
+  getAttendanceCorrections: async (params = {}) => (await client.get('/hrms/attendance/corrections', { params })).data.data,
+  createAttendanceCorrection: async (data) => (await client.post('/hrms/attendance/corrections', data)).data,
+  reviewAttendanceCorrection: async (id, data) => (await client.patch(`/hrms/attendance/corrections/${id}/review`, data)).data,
   getMySalary: async () => (await client.get('/hrms/salary/me')).data.data,
   getPayrollList: async (params = {}) => (await client.get('/hrms/payroll', { params })).data.data,
   savePayrollRecord: async (data) => (await client.post('/hrms/payroll', data)).data,
@@ -377,6 +414,29 @@ export const api = {
   getExpenseDashboard: async (params = {}) => (await client.get('/hrms/expense-dashboard', { params })).data.data,
   getExpenses: async (params = {}) => (await client.get('/hrms/expenses', { params })).data.data,
   getExpenseHistory: async (id) => (await client.get(`/hrms/expenses/${id}/history`)).data.data,
+  getExpenseModifications: async (params = {}) => (await client.get('/hrms/expense-modifications', { params })).data.data,
+  createExpenseModification: async (payload) => {
+    const isFormData = typeof FormData !== 'undefined' && payload instanceof FormData;
+    return (
+      await client.post(
+        '/hrms/expense-modifications',
+        payload,
+        isFormData ? { headers: { 'Content-Type': 'multipart/form-data' } } : undefined
+      )
+    ).data;
+  },
+  respondExpenseModification: async (id, payload) => {
+    const isFormData = typeof FormData !== 'undefined' && payload instanceof FormData;
+    return (
+      await client.patch(
+        `/hrms/expense-modifications/${id}/respond`,
+        payload,
+        isFormData ? { headers: { 'Content-Type': 'multipart/form-data' } } : undefined
+      )
+    ).data;
+  },
+  cancelExpenseModification: async (id) => (await client.patch(`/hrms/expense-modifications/${id}/cancel`)).data,
+  reviewExpenseModification: async (id, data) => (await client.patch(`/hrms/expense-modifications/${id}/review`, data)).data,
   submitExpense: async (payload) => {
     const isFormData = typeof FormData !== 'undefined' && payload instanceof FormData;
     return (
@@ -407,6 +467,8 @@ export const api = {
   forgotPassword: async (email) => (await client.post('/auth/forgot-password', { email })).data,
   resetPassword: async (token, newPassword) => (await client.post('/auth/reset-password', { token, newPassword })).data,
   updateUiPreferences: async (prefs) => (await client.put('/auth/preferences', prefs)).data,
+  updateTablePreferences: async (tableKey, visibleColumns) =>
+    (await client.put('/auth/table-preferences', { tableKey, visibleColumns })).data,
 
   // RBAC — Custom Roles
   createRbacRole: async (data) => (await client.post('/rbac/roles', data)).data,
@@ -415,7 +477,9 @@ export const api = {
   // System Admin & Diagnostics (/api/system)
   getSystemHealth: async () => (await client.get('/system/health')).data.data,
   getSystemLogs: async (params = {}) => (await client.get('/system/logs', { params })).data,
+  getSystemLogById: async (id) => (await client.get(`/system/logs/${id}`)).data.data,
   getSystemConfig: async () => (await client.get('/system/config')).data.data,
   updateSystemConfig: async (data) => (await client.put('/system/config', data)).data,
+  runSystemReminders: async () => (await client.post('/system/reminders/run')).data,
   sendTestNotification: async () => (await client.post('/system/test-notification')).data
 };

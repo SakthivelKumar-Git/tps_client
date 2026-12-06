@@ -1,4 +1,5 @@
 import React, { useEffect } from 'react';
+import { motion } from 'framer-motion';
 import { X, AlertTriangle, Loader2 } from 'lucide-react';
 
 export function AdminModal({ isOpen, onClose, title, subtitle, children, maxWidth = 'max-w-2xl' }) {
@@ -20,11 +21,14 @@ export function AdminModal({ isOpen, onClose, title, subtitle, children, maxWidt
       role="dialog"
       aria-modal="true"
     >
-      <div
-        className={`w-full ${maxWidth} bg-white dark:bg-[#1D1E26] border border-[#E5EAF2] dark:border-[#30313D] rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[92dvh]`}
+      <motion.div
+        initial={{ opacity: 0, scale: 0.96, y: 8 }}
+        animate={{ opacity: 1, scale: 1, y: 0 }}
+        transition={{ duration: 0.18, ease: 'easeOut' }}
+        className={`w-full ${maxWidth} bg-white dark:bg-[#16161F]/95 dark:backdrop-blur-xl border border-[#E5EAF2] dark:border-white/[0.09] rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[92dvh]`}
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="px-4 sm:px-6 py-4 border-b border-[#E5EAF2] dark:border-[#30313D] flex items-center justify-between gap-4">
+        <div className="px-4 sm:px-6 py-4 border-b border-[#E5EAF2] dark:border-white/[0.08] flex items-center justify-between gap-4">
           <div>
             <h3 className="font-heading font-bold text-base sm:text-lg text-[#172B45] dark:text-[#F5F6FA]">
               {title}
@@ -42,7 +46,7 @@ export function AdminModal({ isOpen, onClose, title, subtitle, children, maxWidt
           </button>
         </div>
         <div className="p-4 sm:p-6 overflow-y-auto">{children}</div>
-      </div>
+      </motion.div>
     </div>
   );
 }
@@ -51,9 +55,14 @@ export function DetailDrawer({ isOpen, onClose, title, subtitle, badge, headerAc
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex justify-end bg-slate-950/50 backdrop-blur-[2px]">
-      <div className="w-full max-w-2xl bg-white dark:bg-[#1D1E26] border-l border-[#E5EAF2] dark:border-[#30313D] h-full flex flex-col shadow-2xl">
-        <div className="px-6 py-4 border-b border-[#E5EAF2] dark:border-[#30313D] flex items-start justify-between gap-4">
+    <div className="fixed inset-0 z-50 flex justify-end bg-slate-950/60 backdrop-blur-[3px]">
+      <motion.div
+        initial={{ opacity: 0, x: 24 }}
+        animate={{ opacity: 1, x: 0 }}
+        transition={{ duration: 0.2, ease: 'easeOut' }}
+        className="w-full max-w-2xl bg-white dark:bg-[#16161F]/95 dark:backdrop-blur-xl border-s border-[#E5EAF2] dark:border-white/[0.09] h-full flex flex-col shadow-2xl"
+      >
+        <div className="px-6 py-4 border-b border-[#E5EAF2] dark:border-white/[0.08] flex items-start justify-between gap-4">
           <div className="min-w-0">
             <div className="flex items-center gap-2 flex-wrap">
               <h3 className="font-heading font-bold text-lg text-[#172B45] dark:text-[#F5F6FA] truncate">
@@ -77,7 +86,7 @@ export function DetailDrawer({ isOpen, onClose, title, subtitle, badge, headerAc
           </div>
         </div>
         <div className="flex-1 overflow-y-auto p-6">{children}</div>
-      </div>
+      </motion.div>
     </div>
   );
 }

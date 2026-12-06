@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+import { motion } from 'framer-motion';
 import {
   ResponsiveContainer,
   BarChart,
@@ -38,7 +39,7 @@ import { api } from '../../services/api';
 import StatusBadge from '../../components/admin/StatusBadge';
 import { formatDate } from '../../utils/crmUtils';
 
-const CHART_PALETTE = ['#6255F5', '#0757C8', '#FF8A24', '#10B981', '#00D2FF', '#EC4899', '#8B5CF6'];
+const CHART_PALETTE = ['#9E1B42', '#E15B64', '#E8825B', '#D4A373', '#10B981', '#8B5CF6', '#38BDF8'];
 
 const getGreeting = () => {
   const h = new Date().getHours();
@@ -235,20 +236,23 @@ export default function AdminDashboard() {
         </div>
       ) : (
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        {kpiCards.map((card) => {
+        {kpiCards.map((card, idx) => {
           const Icon = card.icon;
           const hasChange = card.change !== null && card.change !== undefined;
           const isPositive = hasChange && card.change >= 0;
 
           return (
-            <button
+            <motion.button
               key={card.title}
               type="button"
+              initial={{ opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.22, delay: Math.min(idx * 0.03, 0.24) }}
               onClick={() => navigate(card.link)}
-              className={`group text-left p-5 rounded-2xl border transition-all duration-200 hover:-translate-y-0.5 ${
+              className={`group text-start p-5 rounded-2xl border transition-all duration-200 hover:-translate-y-0.5 ${
                 card.featured
-                  ? 'bg-gradient-to-br from-[#6255F5] to-[#0757C8] border-transparent text-white shadow-brand'
-                  : 'bg-white dark:bg-[#1D1E26] border-[#E5EAF2] dark:border-[#30313D] shadow-crm-card dark:shadow-crm-dark hover:border-[#6255F5]/40 dark:hover:border-[#7185FF]/40'
+                  ? 'bg-gradient-to-br from-[#8C1D40] via-[#A6244C] to-[#C83B5E] border-transparent text-white shadow-[0_12px_32px_rgba(158,27,66,0.35)]'
+                  : 'bg-white dark:bg-[#16161F]/80 dark:backdrop-blur-md border-[#E5EAF2] dark:border-white/[0.08] shadow-crm-card dark:shadow-[0_8px_32px_rgba(0,0,0,0.45)] hover:border-[#9E1B42]/40 dark:hover:border-[#E15B64]/40'
               }`}
             >
               <div className="flex items-start justify-between gap-3">
@@ -257,7 +261,7 @@ export default function AdminDashboard() {
                     className={`w-9 h-9 rounded-xl flex items-center justify-center ${
                       card.featured
                         ? 'bg-white/15 text-white'
-                        : 'bg-[#F4F7FC] dark:bg-[#242530] text-[#6255F5] dark:text-[#7185FF]'
+                        : 'bg-[#F4F7FC] dark:bg-white/[0.06] text-[#9E1B42] dark:text-[#E15B64]'
                     }`}
                   >
                     <Icon className="w-4 h-4" />
@@ -314,7 +318,7 @@ export default function AdminDashboard() {
                   </span>
                 )}
               </div>
-            </button>
+            </motion.button>
           );
         })}
       </div>
@@ -323,7 +327,7 @@ export default function AdminDashboard() {
       {/* 6 Recharts Analytics */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
         {/* 1. Monthly Lead Overview - Bar Chart */}
-        <div className="lg:col-span-7 bg-white dark:bg-[#1D1E26] border border-[#E5EAF2] dark:border-[#30313D] rounded-2xl p-5 shadow-crm-card dark:shadow-crm-dark">
+        <div className="crm-card lg:col-span-7 bg-white dark:bg-[#16161F]/80 dark:backdrop-blur-md border border-[#E5EAF2] dark:border-white/[0.08] rounded-2xl p-5 shadow-crm-card dark:shadow-[0_8px_32px_rgba(0,0,0,0.45)]">
           <div className="flex items-center justify-between mb-4">
             <div>
               <h3 className="font-heading font-bold text-base text-[#172B45] dark:text-[#F5F6FA]">
@@ -340,12 +344,18 @@ export default function AdminDashboard() {
           <div className="h-64">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={leadsAnalytics?.monthly || []}>
+                <defs>
+                  <linearGradient id="tpsBurgundyBar" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stopColor="#E15B64" />
+                    <stop offset="100%" stopColor="#8C1D40" />
+                  </linearGradient>
+                </defs>
                 <CartesianGrid strokeDasharray="3 3" stroke={gridColor} vertical={false} />
                 <XAxis dataKey="month" stroke={axisColor} fontSize={11} tickLine={false} />
                 <YAxis stroke={axisColor} fontSize={11} tickLine={false} allowDecimals={false} />
                 <Tooltip contentStyle={tooltipStyle} />
                 <Legend wrapperStyle={{ fontSize: '11px' }} />
-                <Bar dataKey="leads" name="Total Leads" fill={isDark ? '#7185FF' : '#6255F5'} radius={[8, 8, 0, 0]} />
+                <Bar dataKey="leads" name="Total Leads" fill="url(#tpsBurgundyBar)" radius={[8, 8, 0, 0]} />
                 <Bar dataKey="converted" name="Converted" fill="#10B981" radius={[8, 8, 0, 0]} />
               </BarChart>
             </ResponsiveContainer>
@@ -353,7 +363,7 @@ export default function AdminDashboard() {
         </div>
 
         {/* 3. Service Status - Donut Chart */}
-        <div className="lg:col-span-5 bg-white dark:bg-[#1D1E26] border border-[#E5EAF2] dark:border-[#30313D] rounded-2xl p-5 shadow-crm-card dark:shadow-crm-dark">
+        <div className="crm-card lg:col-span-5 bg-white dark:bg-[#16161F]/80 dark:backdrop-blur-md border border-[#E5EAF2] dark:border-white/[0.08] rounded-2xl p-5 shadow-crm-card dark:shadow-[0_8px_32px_rgba(0,0,0,0.45)]">
           <div className="flex items-center justify-between mb-4">
             <div>
               <h3 className="font-heading font-bold text-base text-[#172B45] dark:text-[#F5F6FA]">
@@ -392,7 +402,7 @@ export default function AdminDashboard() {
         </div>
 
         {/* 2. Service Enquiries - Line Chart */}
-        <div className="lg:col-span-6 bg-white dark:bg-[#1D1E26] border border-[#E5EAF2] dark:border-[#30313D] rounded-2xl p-5 shadow-crm-card dark:shadow-crm-dark">
+        <div className="lg:col-span-6 bg-white dark:bg-[#16161F]/80 dark:backdrop-blur-md border border-[#E5EAF2] dark:border-white/[0.08] rounded-2xl p-5 shadow-crm-card dark:shadow-crm-dark">
           <div className="mb-4">
             <h3 className="font-heading font-bold text-base text-[#172B45] dark:text-[#F5F6FA]">
               Service Enquiries Trend
@@ -422,7 +432,7 @@ export default function AdminDashboard() {
         </div>
 
         {/* 4. Brand-wise Enquiries - Bar Chart */}
-        <div className="lg:col-span-6 bg-white dark:bg-[#1D1E26] border border-[#E5EAF2] dark:border-[#30313D] rounded-2xl p-5 shadow-crm-card dark:shadow-crm-dark">
+        <div className="lg:col-span-6 bg-white dark:bg-[#16161F]/80 dark:backdrop-blur-md border border-[#E5EAF2] dark:border-white/[0.08] rounded-2xl p-5 shadow-crm-card dark:shadow-crm-dark">
           <div className="mb-4">
             <h3 className="font-heading font-bold text-base text-[#172B45] dark:text-[#F5F6FA]">
               Brand-wise Service Enquiries
@@ -445,7 +455,7 @@ export default function AdminDashboard() {
         </div>
 
         {/* 5. Monthly Service Bookings - Area Chart */}
-        <div className="lg:col-span-6 bg-white dark:bg-[#1D1E26] border border-[#E5EAF2] dark:border-[#30313D] rounded-2xl p-5 shadow-crm-card dark:shadow-crm-dark">
+        <div className="lg:col-span-6 bg-white dark:bg-[#16161F]/80 dark:backdrop-blur-md border border-[#E5EAF2] dark:border-white/[0.08] rounded-2xl p-5 shadow-crm-card dark:shadow-crm-dark">
           <div className="mb-4">
             <h3 className="font-heading font-bold text-base text-[#172B45] dark:text-[#F5F6FA]">
               Monthly Service Bookings
@@ -484,7 +494,7 @@ export default function AdminDashboard() {
         </div>
 
         {/* 6. Lead Conversion Funnel */}
-        <div className="lg:col-span-6 bg-white dark:bg-[#1D1E26] border border-[#E5EAF2] dark:border-[#30313D] rounded-2xl p-5 shadow-crm-card dark:shadow-crm-dark">
+        <div className="lg:col-span-6 bg-white dark:bg-[#16161F]/80 dark:backdrop-blur-md border border-[#E5EAF2] dark:border-white/[0.08] rounded-2xl p-5 shadow-crm-card dark:shadow-crm-dark">
           <div className="mb-4">
             <h3 className="font-heading font-bold text-base text-[#172B45] dark:text-[#F5F6FA]">
               Lead Conversion Pipeline
@@ -510,7 +520,7 @@ export default function AdminDashboard() {
       {/* 3 Operational Dashboard Tables */}
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-5">
         {/* Recent Leads */}
-        <div className="bg-white dark:bg-[#1D1E26] border border-[#E5EAF2] dark:border-[#30313D] rounded-2xl p-5 shadow-crm-card dark:shadow-crm-dark">
+        <div className="bg-white dark:bg-[#16161F]/80 dark:backdrop-blur-md border border-[#E5EAF2] dark:border-white/[0.08] rounded-2xl p-5 shadow-crm-card dark:shadow-crm-dark">
           <div className="flex items-center justify-between mb-4">
             <h3 className="font-heading font-bold text-base text-[#172B45] dark:text-[#F5F6FA]">
               Recent Leads
@@ -561,7 +571,7 @@ export default function AdminDashboard() {
         </div>
 
         {/* Recent Service Enquiries */}
-        <div className="bg-white dark:bg-[#1D1E26] border border-[#E5EAF2] dark:border-[#30313D] rounded-2xl p-5 shadow-crm-card dark:shadow-crm-dark">
+        <div className="bg-white dark:bg-[#16161F]/80 dark:backdrop-blur-md border border-[#E5EAF2] dark:border-white/[0.08] rounded-2xl p-5 shadow-crm-card dark:shadow-crm-dark">
           <div className="flex items-center justify-between mb-4">
             <h3 className="font-heading font-bold text-base text-[#172B45] dark:text-[#F5F6FA]">
               Recent Service Enquiries
@@ -615,7 +625,7 @@ export default function AdminDashboard() {
       </div>
 
       {/* Upcoming Follow-ups Table */}
-      <div className="bg-white dark:bg-[#1D1E26] border border-[#E5EAF2] dark:border-[#30313D] rounded-2xl p-5 shadow-crm-card dark:shadow-crm-dark">
+      <div className="bg-white dark:bg-[#16161F]/80 dark:backdrop-blur-md border border-[#E5EAF2] dark:border-white/[0.08] rounded-2xl p-5 shadow-crm-card dark:shadow-crm-dark">
         <div className="flex items-center justify-between mb-4">
           <h3 className="font-heading font-bold text-base text-[#172B45] dark:text-[#F5F6FA]">
             Upcoming Follow-ups

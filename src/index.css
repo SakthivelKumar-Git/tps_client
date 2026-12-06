@@ -40,13 +40,13 @@
 }
 
 .dark ::-webkit-scrollbar-track {
-  background: #111218;
+  background: #0A0A0E;
 }
 .dark ::-webkit-scrollbar-thumb {
-  background: #30313D;
+  background: #2A2A38;
 }
 .dark ::-webkit-scrollbar-thumb:hover {
-  background: #7185FF;
+  background: #9E1B42;
 }
 
 /* Subtle engineering dot grid */
@@ -112,13 +112,13 @@
 }
 
 [data-crm-theme='semi-dark'] .crm-sidebar {
-  background-color: #181C2E !important;
-  border-color: #2A2F47 !important;
+  background-color: #150C12 !important;
+  border-color: rgba(255, 255, 255, 0.08) !important;
 }
 
 .dark[data-crm-theme='semi-dark'] .crm-sidebar {
-  background-color: #121420 !important;
-  border-color: #26293B !important;
+  background-color: #09080C !important;
+  border-color: rgba(255, 255, 255, 0.08) !important;
 }
 
 [dir='rtl'] .crm-main th:not(.text-center):not(.text-right):not(.text-end),
@@ -191,7 +191,7 @@
 }
 
 .dark .tps-shimmer {
-  background: linear-gradient(90deg, rgba(36, 37, 48, 0.85) 25%, rgba(48, 49, 61, 0.95) 50%, rgba(36, 37, 48, 0.85) 75%);
+  background: linear-gradient(90deg, rgba(26, 24, 34, 0.85) 25%, rgba(158, 27, 66, 0.18) 50%, rgba(26, 24, 34, 0.85) 75%);
   background-size: 200% 100%;
 }
 

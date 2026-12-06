@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useLayoutEffect, useRef, useMemo, useCallback } from 'react';
 import { NavLink, Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
+import { motion } from 'framer-motion';
 import { useToast } from './FeedbackModals';
 import ErrorBoundary from '../ErrorBoundary';
 import { GlobalLoader } from '../common/Loaders';
@@ -56,7 +57,7 @@ import {
   AlertCircle,
   Loader2
 } from 'lucide-react';
-import { useAuth } from '../../context/AuthContext';
+import { useAuth, canAccessAdminPortal } from '../../context/AuthContext';
 import { useTheme } from '../../context/ThemeContext';
 import { useCrmCache } from '../../context/CrmCacheContext';
 import { api } from '../../services/api';
@@ -64,111 +65,170 @@ import { formatDate } from '../../utils/crmUtils';
 import { handleNotificationNavigation } from '../../utils/notificationNav';
 import { registerNotificationWorker, showOsNotification } from '../../utils/pushNotifications';
 
-const NAV_GROUPS = [
+const WORKSPACES = [
   {
-    id: 'dashboard',
-    label: 'DASHBOARD',
-    items: [
-      { label: 'Overview', path: '/admin/dashboard', icon: LayoutDashboard, perms: ['leads.viewAll', 'leads.viewTeam', 'leads.viewOwn', 'services.viewAll', 'services.viewAssigned'] },
-      { label: 'Accountant Dashboard', path: '/admin/accountant', icon: IndianRupee, perms: ['financials.view', 'reports.viewFinancial'] },
-      { label: 'System Health', path: '/admin/system-health', icon: Server, perms: ['system.view', 'system.manage'] }
-    ]
-  },
-  {
-    id: 'leads',
-    label: 'LEADS',
-    items: [
-      { label: 'All Leads', path: '/admin/leads', icon: ClipboardList, perms: ['leads.viewAll', 'leads.viewTeam', 'leads.viewOwn'] },
-      { label: 'Lead Status Report', path: '/admin/lead-status-report', icon: PieChart, perms: ['reports.viewBusiness', 'reports.viewTeam'] },
-      { label: 'Warranty Report', path: '/admin/warranty-report', icon: ShieldAlert, perms: ['master.view'] },
-      { label: 'AMC Expired Report', path: '/admin/amc-expired-report', icon: FileWarning, perms: ['master.view'] }
-    ]
-  },
-  {
-    id: 'clients',
-    label: 'CLIENTS & HR',
-    items: [
-      { label: 'Customers', path: '/admin/customers', icon: Users, perms: ['customers.viewAll', 'customers.viewAssigned'] },
-      { label: 'Dealers', path: '/admin/dealers', icon: Building2, perms: ['dealers.view'] },
-      { label: 'Employees', path: '/admin/employees', icon: UserCheck, perms: ['employees.view', 'employees.viewTeam'] }
-    ]
-  },
-  {
-    id: 'hrfinance',
-    label: 'EXPENSES & FINANCE',
-    items: [
-      { label: 'Payroll & Payslips', path: '/admin/payroll', icon: Wallet, featureFlag: 'hrManagementEnabled', perms: ['payroll.viewAll', 'payroll.manage', 'payslips.generate'] },
-      { label: 'Expense Tracker', path: '/admin/expenses', icon: Receipt, perms: ['expenses.viewAll', 'expenses.viewTeam', 'expenses.approve', 'expenses.manage', 'expenses.viewOwn'] }
-    ]
-  },
-  {
-    id: 'followups',
-    label: 'FOLLOWUPS',
-    items: [
-      { label: 'Upcoming Follow-ups', path: '/admin/followups', icon: BellRing, perms: ['followups.viewAll', 'followups.viewOwn'] },
-      { label: 'Follow-up History', path: '/admin/followup-history', icon: Clock, perms: ['followups.viewAll', 'followups.viewOwn'] }
+    id: 'hr',
+    label: 'HR Dashboard',
+    shortLabel: 'HR',
+    subtitle: 'Employees, attendance, leave',
+    icon: UserCheck,
+    defaultPath: '/admin/hr/attendance',
+    routePrefixes: ['/admin/hr', '/admin/employees'],
+    groups: [
+      {
+        id: 'hr-core',
+        label: 'HR & ATTENDANCE',
+        items: [
+          { label: 'HR Overview', path: '/admin/hr/attendance', icon: LayoutDashboard, perms: ['employees.view', 'employees.viewTeam', 'attendance.viewAll', 'attendance.viewTeam', 'attendance.viewOwn'] },
+          { label: 'Employees', path: '/admin/employees', icon: UserCheck, perms: ['employees.view', 'employees.viewTeam'] },
+          { label: 'Leave Management', path: '/admin/hr/leaves', icon: CalendarCheck, perms: ['employees.view', 'employees.viewTeam', 'attendance.viewAll', 'attendance.viewTeam', 'attendance.viewOwn'] },
+          { label: 'Holiday Management', path: '/admin/hr/holidays', icon: Clock, perms: ['employees.view', 'attendance.viewAll', 'settings.manage'] },
+          { label: 'Shift Management', path: '/admin/hr/shifts', icon: Settings2, perms: ['employees.view', 'attendance.viewAll', 'settings.manage'] },
+          { label: 'Corrections & Approvals', path: '/admin/hr/corrections', icon: CheckCheck, perms: ['employees.view', 'attendance.viewAll', 'attendance.viewTeam'] }
+        ]
+      }
     ]
   },
   {
     id: 'service',
-    label: 'SERVICE MANAGEMENT',
-    items: [
-      { label: 'Service Enquiries', path: '/admin/service-enquiries', icon: Wrench, badgeKey: 'newServiceEnquiries', perms: ['services.viewAll', 'services.viewAssigned'] },
-      { label: 'Service Bookings', path: '/admin/service-bookings', icon: CalendarCheck, perms: ['services.viewAll', 'services.viewAssigned'] },
-      { label: 'Service Details', path: '/admin/service-details', icon: Briefcase, perms: ['services.viewAll', 'services.viewAssigned'] },
-      { label: 'Service History', path: '/admin/service-history', icon: History, perms: ['services.viewAll', 'services.viewAssigned'] }
+    label: 'Service Dashboard',
+    shortLabel: 'Service',
+    subtitle: 'Enquiries, bookings, technicians',
+    icon: Wrench,
+    defaultPath: '/admin/service-enquiries',
+    routePrefixes: ['/admin/service-', '/admin/warranty-report', '/admin/amc-expired-report', '/admin/reports/services'],
+    groups: [
+      {
+        id: 'service-ops',
+        label: 'SERVICE OPERATIONS',
+        items: [
+          { label: 'Service Overview', path: '/admin/dashboard', icon: LayoutDashboard, perms: ['services.viewAll', 'services.viewAssigned'] },
+          { label: 'Service Enquiries', path: '/admin/service-enquiries', icon: Wrench, badgeKey: 'newServiceEnquiries', perms: ['services.viewAll', 'services.viewAssigned'] },
+          { label: 'Service Bookings', path: '/admin/service-bookings', icon: CalendarCheck, perms: ['services.viewAll', 'services.viewAssigned'] },
+          { label: 'Service Details', path: '/admin/service-details', icon: Briefcase, perms: ['services.viewAll', 'services.viewAssigned'] },
+          { label: 'Service History', path: '/admin/service-history', icon: History, perms: ['services.viewAll', 'services.viewAssigned'] },
+          { label: 'Warranty Report', path: '/admin/warranty-report', icon: ShieldAlert, perms: ['master.view'] },
+          { label: 'AMC Management', path: '/admin/amc-expired-report', icon: FileWarning, perms: ['master.view'] },
+          { label: 'Service Reports', path: '/admin/reports/services', icon: BarChart3, perms: ['reports.viewBusiness', 'reports.viewTeam'] }
+        ]
+      }
     ]
   },
   {
-    id: 'master',
-    label: 'MASTER DATA',
-    items: [
-      { label: 'Public Website Services', path: '/admin/public-services', icon: Wrench, perms: ['website.manage'] },
-      { label: 'Brands', path: '/admin/brands', icon: Tags, perms: ['website.manage'] },
-      { label: 'Products', path: '/admin/products', icon: Package, perms: ['master.create', 'master.edit'] },
-      { label: 'Product Categories', path: '/admin/product-categories', icon: Layers, perms: ['master.create', 'master.edit'] },
-      { label: 'Subcategories', path: '/admin/subcategories', icon: Layers, perms: ['master.create', 'master.edit'] },
-      { label: 'Service Categories', path: '/admin/service-categories', icon: Grid, perms: ['website.manage'] },
-      { label: 'Service Types', path: '/admin/service-types', icon: Settings2, perms: ['master.create', 'master.edit'] },
-      { label: 'Service Areas', path: '/admin/service-areas', icon: MapPin, perms: ['master.create', 'master.edit'] }
+    id: 'sales',
+    label: 'Sales Dashboard',
+    shortLabel: 'Sales',
+    subtitle: 'Leads, customers, follow-ups',
+    icon: ClipboardList,
+    defaultPath: '/admin/dashboard',
+    routePrefixes: ['/admin/leads', '/admin/lead-status-report', '/admin/customers', '/admin/dealers', '/admin/followups', '/admin/followup-history', '/admin/reports/leads', '/admin/reports/customers', '/admin/reports/upcoming-followups'],
+    groups: [
+      {
+        id: 'sales-ops',
+        label: 'SALES & CLIENTS',
+        items: [
+          { label: 'Sales Overview', path: '/admin/dashboard', icon: LayoutDashboard, perms: ['leads.viewAll', 'leads.viewTeam', 'leads.viewOwn'] },
+          { label: 'All Leads', path: '/admin/leads', icon: ClipboardList, perms: ['leads.viewAll', 'leads.viewTeam', 'leads.viewOwn'] },
+          { label: 'Lead Status Report', path: '/admin/lead-status-report', icon: PieChart, perms: ['reports.viewBusiness', 'reports.viewTeam'] },
+          { label: 'Customers', path: '/admin/customers', icon: Users, perms: ['customers.viewAll', 'customers.viewAssigned'] },
+          { label: 'Dealers', path: '/admin/dealers', icon: Building2, perms: ['dealers.view'] },
+          { label: 'Upcoming Follow-ups', path: '/admin/followups', icon: BellRing, perms: ['followups.viewAll', 'followups.viewOwn'] },
+          { label: 'Follow-up History', path: '/admin/followup-history', icon: Clock, perms: ['followups.viewAll', 'followups.viewOwn'] },
+          { label: 'Lead Reports', path: '/admin/reports/leads', icon: BarChart3, perms: ['reports.viewBusiness', 'reports.viewTeam'] },
+          { label: 'Customer Reports', path: '/admin/reports/customers', icon: Users, perms: ['reports.viewBusiness'] }
+        ]
+      }
     ]
   },
   {
-    id: 'website',
-    label: 'WEBSITE MANAGEMENT',
-    items: [
-      { label: 'Company Profile', path: '/admin/website/profile', icon: Building2, perms: ['website.manage'] },
-      { label: 'Contact Information', path: '/admin/website/contact', icon: Smartphone, perms: ['website.manage'] },
-      { label: 'Footer Management', path: '/admin/website/footer', icon: Layers, perms: ['website.manage'] },
-      { label: 'Brand Management', path: '/admin/brands', icon: Tags, perms: ['website.manage'] },
-      { label: 'Service Management', path: '/admin/public-services', icon: Wrench, perms: ['website.manage'] },
-      { label: 'Homepage Sections', path: '/admin/website/homepage', icon: LayoutDashboard, perms: ['website.manage'] },
-      { label: 'Social Media Links', path: '/admin/website/social', icon: ExternalLink, perms: ['website.manage'] }
+    id: 'accounts',
+    label: 'Accounts Dashboard',
+    shortLabel: 'Accounts',
+    subtitle: 'Expenses, revenue, finance',
+    icon: IndianRupee,
+    defaultPath: '/admin/accountant',
+    routePrefixes: ['/admin/accountant', '/admin/expenses', '/admin/payroll', '/admin/reports/revenue'],
+    groups: [
+      {
+        id: 'accounts-ops',
+        label: 'FINANCE & ACCOUNTS',
+        items: [
+          { label: 'Accounts Overview', path: '/admin/accountant', icon: IndianRupee, perms: ['financials.view', 'reports.viewFinancial'] },
+          { label: 'Expense Tracker', path: '/admin/expenses', icon: Receipt, perms: ['expenses.viewAll', 'expenses.viewTeam', 'expenses.approve', 'expenses.manage', 'expenses.viewOwn'] },
+          { label: 'Payroll & Payslips', path: '/admin/payroll', icon: Wallet, perms: ['payroll.viewAll', 'payroll.manage', 'payslips.generate'] },
+          { label: 'Revenue Reports', path: '/admin/reports/revenue', icon: TrendingUp, perms: ['reports.viewBusiness', 'reports.viewFinancial'] }
+        ]
+      }
     ]
   },
   {
-    id: 'reports',
-    label: 'REPORTS',
-    items: [
-      { label: 'Lead Reports', path: '/admin/reports/leads', icon: BarChart3, perms: ['reports.viewBusiness', 'reports.viewTeam'] },
-      { label: 'Service Reports', path: '/admin/reports/services', icon: Wrench, perms: ['reports.viewBusiness', 'reports.viewTeam'] },
-      { label: 'Customer Reports', path: '/admin/reports/customers', icon: Users, perms: ['reports.viewBusiness'] },
-      { label: 'Revenue Reports', path: '/admin/reports/revenue', icon: TrendingUp, perms: ['reports.viewBusiness', 'reports.viewFinancial'] },
-      { label: 'Upcoming Follow-ups', path: '/admin/reports/upcoming-followups', icon: BellRing, perms: ['reports.viewBusiness', 'reports.viewTeam', 'followups.viewOwn'] }
-    ]
-  },
-  {
-    id: 'settings',
-    label: 'RBAC & SETTINGS',
-    items: [
-      { label: 'Users & Access', path: '/admin/users', icon: UserCog, perms: ['users.view', 'permissions.manage'] },
-      { label: 'Roles Matrix', path: '/admin/roles', icon: Shield, perms: ['permissions.manage', 'users.view'] },
-      { label: 'Permissions Editor', path: '/admin/permissions', icon: SlidersHorizontal, perms: ['permissions.manage'] },
-      { label: 'Company Settings', path: '/admin/settings/company', icon: Sliders, perms: ['settings.manage'] },
-      { label: 'Profile Settings', path: '/admin/settings/profile', icon: UserCircle }
+    id: 'website-control',
+    label: 'Website Control',
+    shortLabel: 'Website Control',
+    subtitle: 'Master data, CMS, administration',
+    icon: Sliders,
+    defaultPath: '/admin/website/profile',
+    routePrefixes: [
+      '/admin/public-services',
+      '/admin/brands',
+      '/admin/products',
+      '/admin/product-categories',
+      '/admin/subcategories',
+      '/admin/service-categories',
+      '/admin/service-types',
+      '/admin/service-areas',
+      '/admin/website',
+      '/admin/reports/upcoming-followups',
+      '/admin/users',
+      '/admin/roles',
+      '/admin/permissions',
+      '/admin/system-health',
+      '/admin/settings'
+    ],
+    groups: [
+      {
+        id: 'master',
+        label: 'MASTER DATA',
+        items: [
+          { label: 'Public Website Services', path: '/admin/public-services', icon: Wrench, perms: ['website.manage'] },
+          { label: 'Brands', path: '/admin/brands', icon: Tags, perms: ['website.manage'] },
+          { label: 'Products', path: '/admin/products', icon: Package, perms: ['master.create', 'master.edit'] },
+          { label: 'Product Categories', path: '/admin/product-categories', icon: Layers, perms: ['master.create', 'master.edit'] },
+          { label: 'Subcategories', path: '/admin/subcategories', icon: Layers, perms: ['master.create', 'master.edit'] },
+          { label: 'Service Categories', path: '/admin/service-categories', icon: Grid, perms: ['website.manage'] },
+          { label: 'Service Types', path: '/admin/service-types', icon: Settings2, perms: ['master.create', 'master.edit'] },
+          { label: 'Service Areas', path: '/admin/service-areas', icon: MapPin, perms: ['master.create', 'master.edit'] }
+        ]
+      },
+      {
+        id: 'website',
+        label: 'WEBSITE MANAGEMENT',
+        items: [
+          { label: 'Company Profile', path: '/admin/website/profile', icon: Building2, perms: ['website.manage'] },
+          { label: 'Contact Information', path: '/admin/website/contact', icon: Smartphone, perms: ['website.manage'] },
+          { label: 'Footer Management', path: '/admin/website/footer', icon: Layers, perms: ['website.manage'] },
+          { label: 'Homepage Sections', path: '/admin/website/homepage', icon: LayoutDashboard, perms: ['website.manage'] },
+          { label: 'Social Media Links', path: '/admin/website/social', icon: ExternalLink, perms: ['website.manage'] }
+        ]
+      },
+      {
+        id: 'settings',
+        label: 'ADMINISTRATION',
+        items: [
+          { label: 'Upcoming Follow-ups Report', path: '/admin/reports/upcoming-followups', icon: BellRing, perms: ['reports.viewBusiness', 'reports.viewTeam'] },
+          { label: 'Users & Access', path: '/admin/users', icon: UserCog, perms: ['users.view', 'permissions.manage'] },
+          { label: 'Roles Matrix', path: '/admin/roles', icon: Shield, perms: ['permissions.manage', 'users.view'] },
+          { label: 'Permissions Editor', path: '/admin/permissions', icon: SlidersHorizontal, perms: ['permissions.manage'] },
+          { label: 'System Health & Audit', path: '/admin/system-health', icon: Server, perms: ['system.view', 'system.manage'] },
+          { label: 'Company Settings', path: '/admin/settings/company', icon: Sliders, perms: ['settings.manage'] },
+          { label: 'Profile Settings', path: '/admin/settings/profile', icon: UserCircle }
+        ]
+      }
     ]
   }
 ];
+
+const NAV_GROUPS = WORKSPACES.flatMap((w) => w.groups);
 
 const getBreadcrumbs = (pathname) => {
   const parts = pathname.replace('/admin/', '').split('/').filter(Boolean);
@@ -209,6 +269,63 @@ export default function AdminLayout({ children }) {
   const [openGroups, setOpenGroups] = useState(() =>
     Object.fromEntries(NAV_GROUPS.map((g) => [g.id, true]))
   );
+  const websiteAdmin = ['Admin', 'Super Admin'].includes(user?.role);
+
+  const authorizedWorkspaces = useMemo(() => {
+    return WORKSPACES.map((ws) => {
+      const visibleGroups = ws.groups
+        .map((g) => ({
+          ...g,
+          items: g.items.filter((item) => !item.perms || websiteAdmin || hasAnyPermission(...item.perms))
+        }))
+        .filter((g) => g.items.length > 0);
+      return { ...ws, visibleGroups };
+    }).filter((ws) => ws.visibleGroups.length > 0);
+  }, [websiteAdmin, hasAnyPermission]);
+
+  const workspaceStorageKey = `tps_active_workspace_${user?.id || 'guest'}`;
+  const [activeWorkspaceId, setActiveWorkspaceId] = useState(() => {
+    try {
+      return localStorage.getItem(workspaceStorageKey) || 'sales';
+    } catch {
+      return 'sales';
+    }
+  });
+
+  // Sync workspace when navigating directly to a workspace-owned route
+  useEffect(() => {
+    const matched = authorizedWorkspaces.find((ws) =>
+      ws.routePrefixes.some((p) => location.pathname.startsWith(p))
+    );
+    if (matched && matched.id !== activeWorkspaceId) {
+      setActiveWorkspaceId(matched.id);
+      try {
+        localStorage.setItem(workspaceStorageKey, matched.id);
+      } catch {
+        // ignore
+      }
+    } else if (
+      authorizedWorkspaces.length > 0 &&
+      !authorizedWorkspaces.some((ws) => ws.id === activeWorkspaceId)
+    ) {
+      setActiveWorkspaceId(authorizedWorkspaces[0].id);
+    }
+  }, [location.pathname, authorizedWorkspaces, activeWorkspaceId, workspaceStorageKey]);
+
+  const handleSelectWorkspace = (ws) => {
+    setActiveWorkspaceId(ws.id);
+    try {
+      localStorage.setItem(workspaceStorageKey, ws.id);
+    } catch {
+      // ignore
+    }
+    if (ws.defaultPath && location.pathname !== ws.defaultPath) {
+      navigate(ws.defaultPath);
+    }
+  };
+
+  const activeWorkspace =
+    authorizedWorkspaces.find((w) => w.id === activeWorkspaceId) || authorizedWorkspaces[0] || null;
   const [hoveredNavItem, setHoveredNavItem] = useState(null);
   const [confirmReset, setConfirmReset] = useState(false);
   const [savingDone, setSavingDone] = useState(false);
@@ -237,13 +354,17 @@ export default function AdminLayout({ children }) {
   const notifRef = useRef(null);
   const profileRef = useRef(null);
 
+  const canOpenAdminPortal = canAccessAdminPortal(user, hasAnyPermission);
+
   useEffect(() => {
     if (!authLoading && !isAuthenticated) {
       navigate('/admin/login', { replace: true });
     } else if (!authLoading && isAuthenticated && user?.mustChangePassword) {
       navigate('/employee/change-password', { replace: true });
+    } else if (!authLoading && isAuthenticated && !canOpenAdminPortal) {
+      navigate('/employee/home', { replace: true });
     }
-  }, [authLoading, isAuthenticated, user, navigate]);
+  }, [authLoading, isAuthenticated, user, canOpenAdminPortal, navigate]);
 
   useEffect(() => {
     setMobileOpen(false);
@@ -400,8 +521,8 @@ export default function AdminLayout({ children }) {
     return (
       <GlobalLoader
         variant="fullscreen"
-        title="TRUE POWER SOLUTIONS CRM"
-        subtitle="Verifying your session & permissions..."
+        title="TPS HOME"
+        subtitle="Powering Smarter Business Operations."
       />
     );
   }
@@ -409,10 +530,10 @@ export default function AdminLayout({ children }) {
   const renderSidebarContent = (isMobile = false) => {
     const isCollapsedDesktop = collapsed && !isMobile;
     return (
-      <div className="crm-sidebar flex flex-col h-full w-full overflow-hidden bg-[#082B55] dark:bg-[#171821] text-white border-e border-[#0e396e] dark:border-[#30313D] select-none">
+      <div className="crm-sidebar flex flex-col h-full w-full overflow-hidden bg-[#140B11] dark:bg-[#0D0D13]/95 dark:backdrop-blur-xl text-white border-e border-white/[0.08] select-none">
         {/* Brand Header */}
         <div
-          className={`shrink-0 border-b border-white/10 dark:border-[#30313D] ${
+          className={`shrink-0 border-b border-white/[0.08] ${
             isCollapsedDesktop
               ? 'px-2 py-3 flex flex-col items-center gap-2'
               : 'h-16 px-4 flex items-center justify-between gap-2'
@@ -422,16 +543,19 @@ export default function AdminLayout({ children }) {
             to="/admin/dashboard"
             className={`flex items-center min-w-0 ${isCollapsedDesktop ? 'justify-center' : 'gap-2.5'}`}
           >
-            {isCollapsedDesktop ? (
-              <div className="w-9 h-9 rounded-xl bg-white/10 border border-white/15 flex items-center justify-center font-heading font-bold text-xs tracking-wider text-white hidden">
-                TPS
-              </div>
-            ) : (
+            {/* <div className="w-8 h-8 rounded-xl bg-white/95 border border-white/20 shadow-[0_0_16px_rgba(158,27,66,0.35)] flex items-center justify-center p-1 shrink-0">
+              <img
+                src="/assets/images/tps-logo.png"
+                alt="True Power Solutions"
+                className="w-full h-full object-contain"
+              />
+            </div> */}
+            {!isCollapsedDesktop && (
               <div className="min-w-0">
                 <div className="font-heading font-bold text-sm tracking-wide text-white truncate">
                   TRUE POWER
                 </div>
-                <div className="text-[10px] text-blue-200/80 dark:text-[#A1A4B3] tracking-wider truncate">
+                <div className="text-[10px] text-rose-200/75 tracking-wider truncate">
                   SOLUTIONS CRM
                 </div>
               </div>
@@ -459,7 +583,58 @@ export default function AdminLayout({ children }) {
           )}
         </div>
 
-        {/* Navigation Groups */}
+        {/* Workspace Selector */}
+        {authorizedWorkspaces.length > 0 && (
+          <div className={`shrink-0 border-b border-white/[0.08] ${isCollapsedDesktop ? 'p-2 space-y-1' : 'p-2.5 space-y-1.5'}`}>
+            {!isCollapsedDesktop && (
+              <div className="px-1 text-[9px] font-bold uppercase tracking-[0.14em] text-slate-400">
+                Workspace
+              </div>
+            )}
+            {authorizedWorkspaces.length === 1 ? (
+              !isCollapsedDesktop && (
+                <div className="px-2.5 py-2 rounded-xl bg-white/[0.06] border border-white/[0.08] flex items-center gap-2">
+                  <activeWorkspace.icon className="w-4 h-4 text-[#E15B64] shrink-0" />
+                  <div className="min-w-0">
+                    <div className="text-xs font-semibold text-white truncate">{activeWorkspace.label}</div>
+                    <div className="text-[10px] text-slate-400 truncate">{activeWorkspace.subtitle}</div>
+                  </div>
+                </div>
+              )
+            ) : (
+              <div className={isCollapsedDesktop ? 'flex flex-col gap-1' : 'grid grid-cols-2 gap-1'}>
+                {authorizedWorkspaces.map((ws, idx) => {
+                  const WsIcon = ws.icon;
+                  const isCurrent = activeWorkspace?.id === ws.id;
+                  const spanFull =
+                    !isCollapsedDesktop &&
+                    authorizedWorkspaces.length % 2 === 1 &&
+                    idx === authorizedWorkspaces.length - 1;
+                  return (
+                    <button
+                      key={ws.id}
+                      type="button"
+                      onClick={() => handleSelectWorkspace(ws)}
+                      title={ws.label}
+                      className={`flex items-center ${
+                        isCollapsedDesktop ? 'justify-center p-2' : 'gap-1.5 px-2 py-1.5'
+                      } ${spanFull ? 'col-span-2' : ''} rounded-lg text-[11px] font-semibold transition-all ${
+                        isCurrent
+                          ? 'bg-gradient-to-r from-[#8C1D40] to-[#B11E4D] text-white shadow-sm'
+                          : 'bg-white/[0.04] text-slate-300/80 hover:bg-white/[0.08] hover:text-white'
+                      }`}
+                    >
+                      <WsIcon className="w-3.5 h-3.5 shrink-0" />
+                      {!isCollapsedDesktop && <span className="truncate">{ws.shortLabel}</span>}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Navigation Groups (Active Workspace + Website Control) */}
         <nav
           ref={!isMobile ? navScrollRef : undefined}
           onScroll={
@@ -469,18 +644,16 @@ export default function AdminLayout({ children }) {
                 }
               : undefined
           }
-          className="sidebar-navigation flex-1 min-h-0 overflow-y-auto overflow-x-hidden overscroll-contain px-2.5 py-3 space-y-3 scrollbar-none"
+          className="sidebar-navigation flex-1 min-h-0 overflow-y-auto overflow-x-hidden overscroll-contain px-2.5 py-2.5 space-y-2.5 scrollbar-none"
         >
-          {NAV_GROUPS.map((group) => {
+          {(activeWorkspace?.visibleGroups || []).map((group) => {
             const visibleItems = group.items.filter((item) => {
-              if (item.featureFlag && !user?.featureFlags?.[item.featureFlag]) return false;
-              const websiteAdmin = ['Admin', 'Super Admin'].includes(user?.role);
               return !item.perms || websiteAdmin || hasAnyPermission(...item.perms);
             });
             if (visibleItems.length === 0) return null;
             const isOpen = openGroups[group.id] !== false;
             return (
-              <div key={group.id} className="space-y-1">
+              <div key={group.id} className="space-y-0.5">
                 {!isCollapsedDesktop ? (
                   <button
                     type="button"
@@ -521,8 +694,8 @@ export default function AdminLayout({ children }) {
                               isCollapsedDesktop ? 'justify-center px-2 py-2.5' : 'justify-between px-3 py-2'
                             } rounded-xl text-xs font-medium transition-all duration-150 ${
                               isActive
-                                ? 'bg-[#6255F5] dark:bg-[#7185FF] text-white font-semibold shadow-sm'
-                                : 'text-blue-100/80 dark:text-[#A1A4B3] hover:bg-white/10 dark:hover:bg-[#242530] hover:text-white'
+                                ? 'bg-gradient-to-r from-[#8C1D40] to-[#B11E4D] text-white font-semibold shadow-[0_4px_16px_rgba(158,27,66,0.35)]'
+                                : 'text-slate-300/80 hover:bg-white/[0.06] hover:text-white'
                             }`
                           }
                         >
@@ -552,11 +725,16 @@ export default function AdminLayout({ children }) {
   };
 
   return (
-    <div className="min-h-screen flex bg-[#F4F7FC] dark:bg-[#111218] text-[#172B45] dark:text-[#F5F6FA] transition-colors">
+    <div className="min-h-screen flex bg-[#F4F7FC] dark:bg-[#0A0A0E] text-[#172B45] dark:text-[#F5F6FA] transition-colors relative">
+      {/* Subtle static ambient burgundy glow in dark mode */}
+      <div className="pointer-events-none fixed inset-0 z-0 hidden dark:block overflow-hidden" aria-hidden="true">
+        <div className="absolute -top-32 start-1/4 w-[520px] h-[520px] rounded-full bg-[#9E1B42]/[0.12] blur-[140px]" />
+        <div className="absolute bottom-0 end-1/6 w-[420px] h-[420px] rounded-full bg-[#E15B64]/[0.07] blur-[140px]" />
+      </div>
       {/* Desktop Fixed Sidebar */}
       <aside
         className={`hidden lg:flex flex-col fixed top-0 start-0 h-[100dvh] z-30 transition-all duration-200 overflow-hidden ${
-          collapsed ? 'w-[80px]' : 'w-[260px]'
+          collapsed ? 'w-[76px]' : 'w-[248px]'
         }`}
       >
         {renderSidebarContent(false)}
@@ -588,7 +766,7 @@ export default function AdminLayout({ children }) {
       {/* Main Column */}
       <div
         className={`flex-1 flex flex-col min-w-0 transition-all duration-200 ${
-          collapsed ? 'lg:ps-[80px]' : 'lg:ps-[260px]'
+          collapsed ? 'lg:ps-[76px]' : 'lg:ps-[248px]'
         }`}
       >
         {prefs?.navbar === 'hidden' && (
@@ -622,7 +800,7 @@ export default function AdminLayout({ children }) {
 
         {/* Topbar */}
         {prefs?.navbar !== 'hidden' && (
-        <header className={`crm-header ${prefs?.navbar === 'static' ? 'relative' : 'sticky top-0'} z-20 h-16 px-4 sm:px-6 bg-white/95 dark:bg-[#1D1E26]/95 backdrop-blur-md border-b border-[#E5EAF2] dark:border-[#30313D] flex items-center justify-between gap-3 no-print`}>
+        <header className={`crm-header ${prefs?.navbar === 'static' ? 'relative' : 'sticky top-0'} z-20 h-16 px-4 sm:px-6 bg-white/90 dark:bg-[#121219]/80 backdrop-blur-xl border-b border-[#E5EAF2] dark:border-white/[0.08] flex items-center justify-between gap-3 no-print`}>
           {/* Left: Mobile toggle + Breadcrumb + Global Search */}
           <div className="flex items-center gap-3 min-w-0 flex-1">
             <button
@@ -874,7 +1052,7 @@ export default function AdminLayout({ children }) {
                 onClick={() => setShowProfileMenu((v) => !v)}
                 className="flex items-center gap-2 ps-1.5 pe-2.5 py-1.5 rounded-xl border border-[#E5EAF2] dark:border-[#30313D] bg-[#F4F7FC] dark:bg-[#242530] hover:border-[#6255F5] dark:hover:border-[#7185FF] transition-colors"
               >
-                <div className="w-7 h-7 rounded-lg bg-gradient-to-br from-[#6255F5] to-[#0757C8] text-white font-heading font-bold text-xs flex items-center justify-center">
+                <div className="w-7 h-7 rounded-lg bg-gradient-to-br from-[#8C1D40] to-[#E15B64] text-white font-heading font-bold text-xs flex items-center justify-center shadow-sm">
                   {(user?.name || 'A').charAt(0).toUpperCase()}
                 </div>
                 <div className="hidden sm:block text-start">
@@ -999,10 +1177,17 @@ export default function AdminLayout({ children }) {
         )}
 
         {/* Page Content */}
-        <main className={`crm-main flex-1 p-4 sm:p-6 lg:p-7 w-full mx-auto transition-all duration-200 ${prefs?.layout === 'compact' ? 'max-w-[1040px]' : 'max-w-[1600px]'}`}>
-          <ErrorBoundary key={location.pathname}>
-            {children || <Outlet />}
-          </ErrorBoundary>
+        <main className={`crm-main relative z-10 flex-1 p-4 sm:p-6 lg:p-7 w-full mx-auto transition-all duration-200 ${prefs?.layout === 'compact' ? 'max-w-[1040px]' : 'max-w-[1600px]'}`}>
+          <motion.div
+            key={location.pathname}
+            initial={{ opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.2, ease: 'easeOut' }}
+          >
+            <ErrorBoundary key={location.pathname}>
+              {children || <Outlet />}
+            </ErrorBoundary>
+          </motion.div>
         </main>
       </div>
 

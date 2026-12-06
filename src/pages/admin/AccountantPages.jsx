@@ -442,17 +442,28 @@ export function ExpensesApprovalPage() {
   const [catModalOpen, setCatModalOpen] = useState(false);
   const [newCatName, setNewCatName] = useState('');
 
+  // Modification Requests
+  const [modRequests, setModRequests] = useState([]);
+  const [modStatusFilter, setModStatusFilter] = useState('Pending Review');
+  const [modDeptFilter, setModDeptFilter] = useState('All');
+  const [modInspect, setModInspect] = useState(null);
+  const [modRemarks, setModRemarks] = useState('');
+  const [modAcctVerified, setModAcctVerified] = useState(false);
+  const [modReviewBusy, setModReviewBusy] = useState(false);
+
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const [dash, list, cats, expSettings] = await Promise.all([
+      const [dash, list, modList, cats, expSettings] = await Promise.all([
         api.getExpenseDashboard({ category: catFilter, startDate, endDate }),
         api.getExpenses({ status: statusFilter, category: catFilter, paymentMethod: paymentFilter, startDate, endDate, search }),
+        api.getExpenseModifications({ status: modStatusFilter, department: modDeptFilter, startDate, endDate, search }).catch(() => []),
         api.getExpenseCategories(),
         api.getExpenseSettings().catch(() => null)
       ]);
       setDashboard(dash || null);
       setExpenses(list || []);
+      setModRequests(modList || []);
       setCategories(cats || []);
       if (expSettings && typeof expSettings.petrolRatePerKm === 'number') {
         setPetrolRate(expSettings.petrolRatePerKm);
@@ -464,7 +475,32 @@ export function ExpensesApprovalPage() {
     } finally {
       setLoading(false);
     }
-  }, [statusFilter, catFilter, paymentFilter, startDate, endDate, search, toast]);
+  }, [statusFilter, catFilter, paymentFilter, startDate, endDate, search, modStatusFilter, modDeptFilter, toast]);
+
+  const handleReviewMod = async (decision) => {
+    if (!modInspect || modReviewBusy) return;
+    if (['reject', 'request_info'].includes(decision) && !modRemarks.trim()) {
+      toast.error('Please enter remarks before rejecting or requesting more info.');
+      return;
+    }
+    setModReviewBusy(true);
+    try {
+      const res = await api.reviewExpenseModification(modInspect.id || modInspect._id, {
+        decision,
+        adminRemarks: modRemarks.trim(),
+        confirmAccountingVerification: modAcctVerified
+      });
+      toast.success(res?.message || 'Modification request updated.');
+      setModInspect(null);
+      setModRemarks('');
+      setModAcctVerified(false);
+      load();
+    } catch (err) {
+      toast.error(err?.response?.data?.message || 'Unable to process modification request');
+    } finally {
+      setModReviewBusy(false);
+    }
+  };
 
   useEffect(() => {
     load();
@@ -791,6 +827,223 @@ export function ExpensesApprovalPage() {
           </div>
         </div>
       )}
+
+      {/* Expense Modification Requests Section */}
+      <div className={`${cardCls} p-5 space-y-4`}>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="font-heading font-bold text-base">Expense Modification Requests</h2>
+            <p className="text-[11px] text-[#64748B] dark:text-[#A1A4B3]">
+              Review employee amendment requests before any original expense record is updated.
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2 text-xs">
+            <select
+              value={modStatusFilter}
+              onChange={(e) => setModStatusFilter(e.target.value)}
+              className="px-3 py-1.5 rounded-xl border border-[#E5EAF2] dark:border-[#30313D] bg-white dark:bg-[#242530] font-semibold"
+            >
+              {['Pending Review', 'Additional Information Required', 'Approved', 'Rejected', 'Cancelled', 'All'].map((st) => (
+                <option key={st} value={st}>{st}</option>
+              ))}
+            </select>
+            <input
+              placeholder="Department filter..."
+              value={modDeptFilter === 'All' ? '' : modDeptFilter}
+              onChange={(e) => setModDeptFilter(e.target.value || 'All')}
+              className="px-3 py-1.5 rounded-xl border border-[#E5EAF2] dark:border-[#30313D] bg-white dark:bg-[#242530]"
+            />
+          </div>
+        </div>
+
+        {modRequests.length === 0 ? (
+          <p className="text-xs text-[#64748B] py-4 text-center">No modification requests matching the selected filters.</p>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-xs text-left">
+              <thead className="text-[11px] uppercase text-[#64748B] border-b border-[#E5EAF2] dark:border-[#30313D]">
+                <tr>
+                  <th className="py-2 pr-3">Request ID</th>
+                  <th className="py-2 pr-3">Expense ID</th>
+                  <th className="py-2 pr-3">Employee</th>
+                  <th className="py-2 pr-3">Dept</th>
+                  <th className="py-2 pr-3">Original Amt</th>
+                  <th className="py-2 pr-3">Requested Amt</th>
+                  <th className="py-2 pr-3">Reason</th>
+                  <th className="py-2 pr-3">Submitted</th>
+                  <th className="py-2 pr-3">Status</th>
+                  <th className="py-2 text-right">Actions</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#E5EAF2] dark:divide-[#30313D]">
+                {modRequests.map((m) => {
+                  const origAmt = m.originalSnapshot?.amount ?? 0;
+                  const reqAmt = m.requestedChanges?.amount !== undefined ? m.requestedChanges.amount : origAmt;
+                  return (
+                    <tr key={m.id || m._id}>
+                      <td className="py-2.5 pr-3 font-bold text-[#9E1B42] dark:text-[#E15B64] whitespace-nowrap">{m.requestId}</td>
+                      <td className="py-2.5 pr-3 font-semibold whitespace-nowrap">{m.expenseId}</td>
+                      <td className="py-2.5 pr-3 whitespace-nowrap">{m.employeeName}</td>
+                      <td className="py-2.5 pr-3">{m.department || '—'}</td>
+                      <td className="py-2.5 pr-3 whitespace-nowrap">{formatCurrency(origAmt)}</td>
+                      <td className="py-2.5 pr-3 font-bold whitespace-nowrap">{formatCurrency(reqAmt)}</td>
+                      <td className="py-2.5 pr-3 max-w-[200px] truncate">{m.modificationReason}</td>
+                      <td className="py-2.5 pr-3 whitespace-nowrap">{formatDate(m.createdAt)}</td>
+                      <td className="py-2.5 pr-3"><StatusBadge status={m.status} /></td>
+                      <td className="py-2.5 text-right">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setModInspect(m);
+                            setModRemarks(m.adminRemarks || '');
+                            setModAcctVerified(false);
+                          }}
+                          className="px-3 py-1.5 rounded-lg bg-[#9E1B42] hover:bg-[#B11E4D] text-white text-[11px] font-semibold"
+                        >
+                          View Details
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+
+      {/* Modification Comparison & Verification Modal */}
+      <AdminModal
+        isOpen={Boolean(modInspect)}
+        onClose={() => setModInspect(null)}
+        title={`Verify Modification — ${modInspect?.requestId || ''} (${modInspect?.expenseId || ''})`}
+        maxWidth="max-w-3xl"
+      >
+        {modInspect && (() => {
+          const orig = modInspect.originalSnapshot || {};
+          const chg = modInspect.requestedChanges || {};
+          const origAmt = Number(orig.amount || 0);
+          const nextAmt = chg.amount !== undefined ? Number(chg.amount) : origAmt;
+          const diff = nextAmt - origAmt;
+          const isPaid = orig.paymentStatus === 'Paid' || orig.approvalStatus === 'Paid';
+          const canReview = ['Pending Review', 'Additional Information Required'].includes(modInspect.status);
+          const rows = [
+            { label: 'Category', o: orig.category, n: chg.category },
+            { label: 'Expense Date', o: formatDate(orig.expenseDate), n: chg.expenseDate ? formatDate(chg.expenseDate) : undefined },
+            { label: 'Amount', o: formatCurrency(origAmt), n: chg.amount !== undefined ? formatCurrency(nextAmt) : undefined },
+            { label: 'Payment Method', o: orig.paymentMethod, n: chg.paymentMethod },
+            { label: 'Description', o: orig.description, n: chg.description },
+            { label: 'Notes', o: orig.notes || '—', n: chg.notes },
+          ];
+          return (
+            <div className="space-y-4 text-xs">
+              <div className="flex flex-wrap items-center justify-between gap-2 p-3 rounded-xl bg-[#F4F7FC] dark:bg-[#242530]">
+                <div>
+                  <strong>{modInspect.employeeName}</strong> ({modInspect.employeeId}) · {modInspect.department || 'General'}
+                </div>
+                <div className="flex items-center gap-2">
+                  <span className={`font-bold ${diff > 0 ? 'text-rose-500' : diff < 0 ? 'text-emerald-600' : 'text-[#64748B]'}`}>
+                    Amount Difference: {diff > 0 ? `+${formatCurrency(diff)}` : formatCurrency(diff)}
+                  </span>
+                  <StatusBadge status={modInspect.status} />
+                </div>
+              </div>
+
+              <div className="p-3 rounded-xl bg-amber-50 dark:bg-amber-500/10 border border-amber-200 dark:border-amber-500/30 space-y-1">
+                <div><strong>Modification Reason:</strong> {modInspect.modificationReason}</div>
+                {modInspect.employeeNotes && <div><strong>Employee Follow-up Notes:</strong> {modInspect.employeeNotes}</div>}
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="p-3.5 rounded-2xl border border-[#E5EAF2] dark:border-[#30313D] space-y-2">
+                  <div className="font-bold uppercase text-[11px] text-[#64748B]">Original Expense</div>
+                  {rows.map((r) => (
+                    <div key={r.label}>
+                      <span className="text-[#64748B] block">{r.label}</span>
+                      <span className="font-semibold">{r.o}</span>
+                    </div>
+                  ))}
+                  <div>
+                    <span className="text-[#64748B] block">Original Receipt</span>
+                    {orig.receiptUrl ? <a href={orig.receiptUrl} target="_blank" rel="noreferrer" className="text-[#9E1B42] underline font-semibold">View Original Receipt</a> : 'None'}
+                  </div>
+                </div>
+
+                <div className="p-3.5 rounded-2xl border border-[#9E1B42]/30 bg-[#9E1B42]/[0.03] space-y-2">
+                  <div className="font-bold uppercase text-[11px] text-[#9E1B42] dark:text-[#E15B64]">Requested Changes</div>
+                  {rows.map((r) => {
+                    const changed = r.n !== undefined;
+                    return (
+                      <div key={r.label} className={changed ? 'p-1.5 rounded-lg bg-amber-500/10 border border-amber-500/30' : 'opacity-70'}>
+                        <span className="text-[#64748B] block">{r.label} {changed ? '(Changed)' : '(Unchanged)'}</span>
+                        <span className="font-semibold">{changed ? r.n : r.o}</span>
+                      </div>
+                    );
+                  })}
+                  <div className={chg.receiptUrl ? 'p-1.5 rounded-lg bg-amber-500/10 border border-amber-500/30' : 'opacity-70'}>
+                    <span className="text-[#64748B] block">Replacement Receipt</span>
+                    {chg.receiptUrl ? <a href={chg.receiptUrl} target="_blank" rel="noreferrer" className="text-[#9E1B42] underline font-semibold">View Replacement Receipt</a> : 'No replacement uploaded'}
+                  </div>
+                </div>
+              </div>
+
+              {canReview && (
+                <div className="space-y-3 pt-2 border-t border-[#E5EAF2] dark:border-[#30313D]">
+                  {isPaid && (
+                    <label className="flex items-start gap-2 p-3 rounded-xl bg-rose-50 dark:bg-rose-500/15 border border-rose-200 dark:border-rose-500/30 text-rose-800 dark:text-rose-200 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={modAcctVerified}
+                        onChange={(e) => setModAcctVerified(e.target.checked)}
+                        className="mt-0.5 accent-[#9E1B42]"
+                      />
+                      <span>
+                        <strong>Paid/Reconciled Expense Verification:</strong> Confirm accounting verification before updating this already-paid expense.
+                      </span>
+                    </label>
+                  )}
+                  <div>
+                    <label className={labelCls}>Admin / Accountant Remarks (required for Reject / Request Info)</label>
+                    <textarea
+                      rows={2}
+                      className={inputCls}
+                      value={modRemarks}
+                      onChange={(e) => setModRemarks(e.target.value)}
+                      placeholder="Enter verification notes, rejection reason, or requested clarification..."
+                    />
+                  </div>
+                  <div className="flex flex-wrap justify-end gap-2">
+                    <button
+                      type="button"
+                      disabled={modReviewBusy}
+                      onClick={() => handleReviewMod('request_info')}
+                      className="px-3.5 py-2 rounded-xl border border-amber-400 text-amber-700 dark:text-amber-300 font-semibold"
+                    >
+                      Request More Info
+                    </button>
+                    <button
+                      type="button"
+                      disabled={modReviewBusy}
+                      onClick={() => handleReviewMod('reject')}
+                      className="px-3.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-semibold"
+                    >
+                      Reject Request
+                    </button>
+                    <button
+                      type="button"
+                      disabled={modReviewBusy}
+                      onClick={() => handleReviewMod('approve')}
+                      className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold"
+                    >
+                      {modReviewBusy ? 'Processing...' : 'Approve & Apply Changes'}
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+          );
+        })()}
+      </AdminModal>
 
       {/* Create/Edit Expense Modal */}
       <AdminModal isOpen={modalOpen} onClose={() => setModalOpen(false)} title={editing ? `Edit Expense ${editing.expenseId}` : 'Add Expense Claim'}>

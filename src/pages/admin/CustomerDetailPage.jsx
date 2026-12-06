@@ -288,37 +288,55 @@ export default function CustomerDetailPage() {
       )}
 
       {activeTab === 'AMC' && (
-        <div className={`${cardCls} p-5 space-y-3`}>
+        <div className={`${cardCls} p-5 space-y-4`}>
           <h3 className="font-heading font-bold text-base">AMC Contracts</h3>
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
-              <thead>
-                <tr className="border-b border-[#E5EAF2] dark:border-[#30313D] text-[11px] uppercase text-[#64748B]">
-                  <th className="py-2.5 pr-4">Agreement No</th>
-                  <th className="py-2.5 pr-4">Product</th>
-                  <th className="py-2.5 pr-4">Frequency</th>
-                  <th className="py-2.5 pr-4">Amount</th>
-                  <th className="py-2.5 pr-4">End Date</th>
-                  <th className="py-2.5">Status</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[#E5EAF2] dark:divide-[#30313D]">
-                {(customer.amcContracts || []).map((a) => (
-                  <tr key={a.id}>
-                    <td className="py-3 pr-4 font-semibold">{a.agreementNumber}</td>
-                    <td className="py-3 pr-4">{a.productName}</td>
-                    <td className="py-3 pr-4">{a.serviceFrequency}</td>
-                    <td className="py-3 pr-4 font-semibold">{formatCurrency(a.contractAmount)}</td>
-                    <td className="py-3 pr-4">{formatDate(a.endDate)}</td>
-                    <td className="py-3"><StatusBadge status={a.amcStatus} /></td>
-                  </tr>
-                ))}
-                {(customer.amcContracts || []).length === 0 && (
-                  <tr><td colSpan={6} className="py-6 text-center text-[#64748B]">No AMC contracts found.</td></tr>
-                )}
-              </tbody>
-            </table>
-          </div>
+          {(customer.amcContracts || []).length === 0 ? (
+            <div className="py-8 text-center text-xs text-[#64748B]">No AMC contracts found for this customer.</div>
+          ) : (
+            <div className="space-y-3">
+              {(customer.amcContracts || []).map((a) => (
+                <div key={a.id} className="p-4 rounded-xl bg-[#F4F7FC] dark:bg-[#242530] border border-[#E5EAF2] dark:border-[#30313D] space-y-3 text-xs">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <span className="font-bold text-[#6255F5] text-sm">{a.agreementNumber}</span>
+                      <span className="ms-2 font-semibold text-[#172B45] dark:text-[#F5F6FA]">{a.productName}</span>
+                      {a.brand && <span className="ms-1 text-[#64748B]">({a.brand})</span>}
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <StatusBadge status={a.paymentStatus || 'Pending'} />
+                      <StatusBadge status={a.amcStatus} />
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5 text-[11px]">
+                    <div><span className="text-[#64748B]">Serial No:</span> <strong className="font-mono">{a.serialNumber || '—'}</strong></div>
+                    <div><span className="text-[#64748B]">Period:</span> <strong>{formatDate(a.startDate)} - {formatDate(a.endDate)}</strong></div>
+                    <div><span className="text-[#64748B]">Remaining:</span> <strong>{a.daysRemaining ?? '—'} day(s)</strong></div>
+                    <div>
+                      <span className="text-[#64748B]">Next Visit:</span>{' '}
+                      <strong>{a.nextMaintenanceDate ? formatDate(a.nextMaintenanceDate) : '—'}</strong>
+                      {a.maintenanceStatus && a.maintenanceStatus !== 'Not Scheduled' && (
+                        <span className="ms-1.5 inline-block"><StatusBadge status={a.maintenanceStatus} /></span>
+                      )}
+                    </div>
+                    <div><span className="text-[#64748B]">Amount:</span> <strong>{formatCurrency(a.totalPayable || a.contractAmount)}</strong></div>
+                  </div>
+                  {(a.renewalHistory || []).length > 0 && (
+                    <div className="pt-2 border-t border-[#E5EAF2] dark:border-[#30313D]">
+                      <div className="text-[10px] font-bold uppercase text-[#64748B] mb-1">Renewal History ({a.renewalHistory.length})</div>
+                      <div className="space-y-1">
+                        {a.renewalHistory.slice().reverse().map((h, idx) => (
+                          <div key={idx} className="text-[11px] text-[#64748B] flex flex-wrap justify-between gap-2">
+                            <span>{formatDate(h.newStartDate)} to {formatDate(h.newEndDate)} · {formatCurrency(h.totalPayable || h.renewalAmount)} ({h.paymentStatus || 'Recorded'})</span>
+                            <span>{formatDate(h.renewedAt)} by {h.renewedByName || 'Admin'}</span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       )}
 

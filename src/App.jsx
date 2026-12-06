@@ -74,9 +74,21 @@ import {
   EmployeeProfilePage,
   EmployeeChangePasswordPage
 } from './pages/employee/EmployeePortalPages';
+import {
+  EmployeeLeaveManagementPage,
+  EmployeeLeaveHistoryPage,
+  EmployeeAttendanceHistoryPage
+} from './pages/employee/EmployeeLeaveAndHistoryPages';
 
 // Auth — Forgot / Reset Password
 import { ForgotPasswordPage, ResetPasswordPage } from './pages/auth/PasswordRecoveryPages';
+
+// HR & Attendance
+const HrAttendanceDashboardPage = React.lazy(() => import('./pages/admin/HrAttendancePages').then((m) => ({ default: m.HrAttendanceDashboardPage })));
+const HrHolidaysPage = React.lazy(() => import('./pages/admin/HrAttendancePages').then((m) => ({ default: m.HrHolidaysPage })));
+const HrShiftsSettingsPage = React.lazy(() => import('./pages/admin/HrAttendancePages').then((m) => ({ default: m.HrShiftsSettingsPage })));
+const HrLeavesPage = React.lazy(() => import('./pages/admin/HrAttendancePages').then((m) => ({ default: m.HrLeavesPage })));
+const HrCorrectionsPage = React.lazy(() => import('./pages/admin/HrAttendancePages').then((m) => ({ default: m.HrCorrectionsPage })));
 
 function ScrollToTop() {
   const { pathname } = useLocation();
@@ -182,8 +194,8 @@ export default function App() {
               fallback={
                 <GlobalLoader
                   variant="fullscreen"
-                  title="TRUE POWER SOLUTIONS"
-                  subtitle="Loading workspace module..."
+                  title="TPS HOME"
+                  subtitle="Powering Smarter Business Operations."
                 />
               }
             >
@@ -207,6 +219,11 @@ export default function App() {
               <Route path="/admin" element={<AdminLayout />}>
                 <Route index element={<Navigate to="/admin/dashboard" replace />} />
                 <Route path="dashboard" element={<AdminDashboard />} />
+                <Route path="hr/attendance" element={<PermissionRoute perms={['employees.view', 'employees.viewTeam', 'attendance.viewAll', 'attendance.viewTeam', 'attendance.viewOwn']}><HrAttendanceDashboardPage /></PermissionRoute>} />
+                <Route path="hr/holidays" element={<PermissionRoute perms={['employees.view', 'attendance.viewAll', 'settings.manage']}><HrHolidaysPage /></PermissionRoute>} />
+                <Route path="hr/shifts" element={<PermissionRoute perms={['employees.view', 'attendance.viewAll', 'settings.manage']}><HrShiftsSettingsPage /></PermissionRoute>} />
+                <Route path="hr/leaves" element={<PermissionRoute perms={['employees.view', 'employees.viewTeam', 'attendance.viewAll', 'attendance.viewTeam', 'attendance.viewOwn']}><HrLeavesPage /></PermissionRoute>} />
+                <Route path="hr/corrections" element={<PermissionRoute perms={['employees.view', 'attendance.viewAll', 'attendance.viewTeam']}><HrCorrectionsPage /></PermissionRoute>} />
 
                 {/* Leads */}
                 <Route path="leads" element={<LeadsPage />} />
@@ -444,9 +461,12 @@ export default function App() {
                 <Route path="customers/:id" element={<CustomerDetailPage />} />
                 <Route path="follow-ups" element={<FollowUpsPage />} />
                 <Route path="services" element={<EmployeeServicesPage />} />
-                <Route path="attendance" element={<FeatureDisabledRoute title="Attendance Temporarily Disabled"><EmployeeAttendancePage /></FeatureDisabledRoute>} />
-                <Route path="salary" element={<FeatureDisabledRoute title="Salary Breakdown Temporarily Disabled"><EmployeeSalaryPage /></FeatureDisabledRoute>} />
-                <Route path="payslips" element={<FeatureDisabledRoute title="Payslips Temporarily Disabled"><EmployeePayslipsPage /></FeatureDisabledRoute>} />
+                <Route path="attendance" element={<EmployeeAttendancePage />} />
+                <Route path="attendance-history" element={<EmployeeAttendanceHistoryPage />} />
+                <Route path="leaves" element={<EmployeeLeaveManagementPage />} />
+                <Route path="leave-history" element={<EmployeeLeaveHistoryPage />} />
+                <Route path="salary" element={<EmployeeSalaryPage />} />
+                <Route path="payslips" element={<EmployeePayslipsPage />} />
                 <Route path="expenses" element={<EmployeeExpensesPage />} />
                 <Route path="notifications" element={<EmployeeNotificationsPage />} />
                 <Route path="profile" element={<EmployeeProfilePage />} />

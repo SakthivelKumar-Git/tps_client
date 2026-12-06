@@ -101,6 +101,43 @@ export const ADMIN_ROUTES_META = [
     portal: 'admin-auth',
   },
 
+  // HR & Attendance
+  {
+    path: '/admin/hr/attendance',
+    title: 'HR Attendance Dashboard',
+    description: 'Monitor daily employee attendance, clock-in photos, working hours, and attendance reports.',
+    browserTitle: 'HR Attendance | TPS CRM',
+    portal: 'admin',
+  },
+  {
+    path: '/admin/hr/leaves',
+    title: 'Leave Management',
+    description: 'Review and approve employee leave requests integrated with attendance tracking.',
+    browserTitle: 'Leave Management | TPS CRM',
+    portal: 'admin',
+  },
+  {
+    path: '/admin/hr/holidays',
+    title: 'Holiday Management',
+    description: 'Configure company holidays, optional holidays, and regional holiday calendars.',
+    browserTitle: 'Holiday Management | TPS CRM',
+    portal: 'admin',
+  },
+  {
+    path: '/admin/hr/shifts',
+    title: 'Shift & Attendance Settings',
+    description: 'Configure employee shifts, working hours, break rules, grace periods, and thresholds.',
+    browserTitle: 'Shift & Attendance Settings | TPS CRM',
+    portal: 'admin',
+  },
+  {
+    path: '/admin/hr/corrections',
+    title: 'Attendance Corrections & Approvals',
+    description: 'Review and approve missed clock-in, missed clock-out, and time correction requests.',
+    browserTitle: 'Attendance Corrections | TPS CRM',
+    portal: 'admin',
+  },
+
   // Dashboard
   {
     path: '/admin/dashboard',
