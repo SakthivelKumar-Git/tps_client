@@ -3,6 +3,7 @@ import { X, Wrench, CheckCircle, AlertCircle, Phone, Calendar, Upload } from 'lu
 import { api } from '../services/api';
 import { useCompany } from '../context/CompanyContext';
 import CustomSelect from './admin/CustomSelect';
+import { validateMobileNumber, validateEmail, extractApiError } from '../utils/validation';
 
 const DEFAULT_TIME_SLOTS = [
   '09:00 AM - 11:00 AM',
@@ -50,6 +51,7 @@ export default function ServiceBookingModal({ service, isOpen, onClose }) {
       setFormData((prev) => ({
         ...prev,
         serviceType: service?.title || prev.serviceType || 'Pressure Pump Installation',
+        productCategory: service?.category || prev.productCategory,
         brand: service?.brandsHandled?.[0] || prev.brand || 'GRUNDFOS'
       }));
       setDropdownLoading(true);
@@ -63,10 +65,20 @@ export default function ServiceBookingModal({ service, isOpen, onClose }) {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (submitting) return;
     if (!formData.customerName.trim() || !formData.phone.trim() || !formData.serviceType) {
       setError('Customer Name, Mobile Number, and Service Type are mandatory.');
       return;
     }
+    const phoneErr = validateMobileNumber(formData.phone, { required: true, label: 'mobile number' });
+    if (phoneErr) return setError(phoneErr);
+    if (formData.altPhone && formData.altPhone.trim()) {
+      const altErr = validateMobileNumber(formData.altPhone, { required: false, label: 'alternative mobile number' });
+      if (altErr) return setError(altErr);
+    }
+    const emailErr = validateEmail(formData.email, { required: false });
+    if (emailErr) return setError(emailErr);
+
     setError('');
     setSubmitting(true);
     try {
@@ -194,9 +206,10 @@ export default function ServiceBookingModal({ service, isOpen, onClose }) {
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block font-semibold text-slate-700 mb-1">Email Address</label>
+                  <label className="block font-semibold text-slate-700 mb-1">Email Address *</label>
                   <input
                     type="email"
+                    required
                     placeholder="e.g. contact@domain.com"
                     value={formData.email}
                     onChange={(e) => setFormData({ ...formData, email: e.target.value })}
@@ -216,9 +229,10 @@ export default function ServiceBookingModal({ service, isOpen, onClose }) {
               </div>
 
               <div>
-                <label className="block font-semibold text-slate-700 mb-1">Service Address</label>
+                  <label className="block font-semibold text-slate-700 mb-1">Service Address / Location *</label>
                 <input
                   type="text"
+                    required
                   placeholder="Door No, Street, Landmark"
                   value={formData.serviceAddress}
                   onChange={(e) => setFormData({ ...formData, serviceAddress: e.target.value })}
@@ -315,9 +329,10 @@ export default function ServiceBookingModal({ service, isOpen, onClose }) {
               </div>
 
               <div>
-                <label className="block font-semibold text-slate-700 mb-1">Problem Description</label>
+                  <label className="block font-semibold text-slate-700 mb-1">Service Requirements *</label>
                 <textarea
                   rows={2}
+                    required
                   placeholder="e.g. Low pressure, motor humming, leak near seal, new booster installation..."
                   value={formData.problemDescription}
                   onChange={(e) => setFormData({ ...formData, problemDescription: e.target.value })}

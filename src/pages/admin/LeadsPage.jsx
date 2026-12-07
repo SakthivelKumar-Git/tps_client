@@ -8,6 +8,7 @@ import CustomSelect from '../../components/admin/CustomSelect';
 import { useToast } from '../../components/admin/FeedbackModals';
 import { AdminModal } from '../../components/admin/AdminModal';
 import { formatDate, formatCurrency, inputCls, labelCls } from '../../utils/crmUtils';
+import { validateMobileNumber, validateEmail, extractApiError } from '../../utils/validation';
 
 const LEAD_STATUSES = ['New', 'Contacted', 'Qualified', 'Interested', 'Quotation', 'Quotation Sent', 'Negotiation', 'Won', 'Converted', 'Lost', 'Cancelled'];
 const LEAD_SOURCES = ['Website', 'WhatsApp', 'Phone Call', 'Walk-in', 'Referral', 'Dealer', 'IndiaMART', 'Direct'];
@@ -208,18 +209,30 @@ export default function LeadsPage() {
   const handleSave = async (e) => {
     e.preventDefault();
     if (saving) return;
+    if (!form.customerName?.trim()) {
+      return setFormError('Customer name is required.');
+    }
+    const phoneErr = validateMobileNumber(form.phone, { required: true, label: 'mobile number' });
+    if (phoneErr) return setFormError(phoneErr);
+    const emailErr = validateEmail(form.email, { required: false });
+    if (emailErr) return setFormError(emailErr);
+
     setFormError('');
     setSaving(true);
     try {
       if (editingLead) {
         await api.updateLead(editingLead.id || editingLead._id, form);
+        toast.success('Lead updated successfully.');
       } else {
         await api.createLead({ ...form, submissionToken });
+        toast.success('Lead created successfully.');
       }
       setModalOpen(false);
       fetchLeads();
     } catch (err) {
-      setFormError(err?.response?.data?.message || 'Failed to save lead');
+      const msg = extractApiError(err, 'Failed to save lead.');
+      setFormError(msg);
+      toast.error(msg);
     } finally {
       setSaving(false);
     }
@@ -278,7 +291,7 @@ export default function LeadsPage() {
       render: (r) => (
         <button
           type="button"
-          onClick={() => navigate(`/admin/leads/${r.id}`)}
+          onClick={() => navigate(`${window.location.pathname.startsWith('/employee') ? '/employee' : '/admin'}/leads/${r.id}`)}
           className="font-bold text-[#6255F5] dark:text-[#7185FF] hover:underline whitespace-nowrap"
         >
           {r.leadId}
@@ -369,14 +382,12 @@ export default function LeadsPage() {
         showDateRange
         dateRange={dateRange}
         onDateRangeChange={setDateRange}
-        onView={(r) => navigate(`/admin/leads/${r.id}`)}
+        onView={(r) => navigate(`${window.location.pathname.startsWith('/employee') ? '/employee' : '/admin'}/leads/${r.id}`)}
         onEdit={openEdit}
         onDelete={async (r) => {
           await api.deleteLead(r.id);
           fetchLeads();
         }}
-        statusOptions={LEAD_STATUSES}
-        onStatusChange={handleStatusChange}
         extraRowActions={[
           {
             label: 'Schedule Follow-up',

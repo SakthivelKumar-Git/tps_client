@@ -16,6 +16,7 @@ import CustomSelect from '../../components/admin/CustomSelect';
 import { useToast } from '../../components/admin/FeedbackModals';
 import { AdminModal, DetailDrawer } from '../../components/admin/AdminModal';
 import { formatDate, formatInputDate, inputCls, labelCls } from '../../utils/crmUtils';
+import { validateMobileNumber, validateEmail, extractApiError } from '../../utils/validation';
 
 const ENQUIRY_STATUSES = [
   'New',
@@ -68,6 +69,8 @@ export default function ServiceEnquiriesPage() {
   const [createOpen, setCreateOpen] = useState(false);
   const [editingEnquiry, setEditingEnquiry] = useState(null);
   const [savingEnquiry, setSavingEnquiry] = useState(false);
+  const [confirmDeleteEnquiry, setConfirmDeleteEnquiry] = useState(false);
+  const [deletingEnquiry, setDeletingEnquiry] = useState(false);
   const [enquiryError, setEnquiryError] = useState('');
   const [submissionToken, setSubmissionToken] = useState('');
   const [matchedCustomer, setMatchedCustomer] = useState(null);
@@ -284,18 +287,30 @@ export default function ServiceEnquiriesPage() {
   const handleCreateEnquiry = async (e) => {
     e.preventDefault();
     if (savingEnquiry) return;
+    if (!createForm.customerName?.trim()) {
+      return setEnquiryError('Customer name is required.');
+    }
+    const phoneErr = validateMobileNumber(createForm.phone, { required: true, label: 'mobile number' });
+    if (phoneErr) return setEnquiryError(phoneErr);
+    const emailErr = validateEmail(createForm.email, { required: false });
+    if (emailErr) return setEnquiryError(emailErr);
+
     setEnquiryError('');
     setSavingEnquiry(true);
     try {
       if (editingEnquiry) {
         await api.updateServiceEnquiry(editingEnquiry.id || editingEnquiry._id, createForm);
+        toast.success('Service enquiry updated successfully.');
       } else {
         await api.createServiceEnquiry({ ...createForm, submissionToken });
+        toast.success('Service enquiry created successfully.');
       }
       setCreateOpen(false);
       fetchEnquiries(editingEnquiry ? undefined : 1);
     } catch (err) {
-      setEnquiryError(err?.response?.data?.message || 'Failed to save service enquiry');
+      const msg = extractApiError(err, 'Failed to save service enquiry.');
+      setEnquiryError(msg);
+      toast.error(msg);
     } finally {
       setSavingEnquiry(false);
     }
@@ -493,17 +508,15 @@ export default function ServiceEnquiriesPage() {
         dateRange={dateRange}
         onDateRangeChange={setDateRange}
         onView={openDetail}
-        onEdit={openEditEnquiry}
-        onDelete={async (r) => {
-          await api.deleteServiceEnquiry(r.id);
-          fetchEnquiries();
+        onEdit={(r) => {
+          setConfirmDeleteEnquiry(false);
+          openEditEnquiry(r);
         }}
-        statusOptions={ENQUIRY_STATUSES}
-        onStatusChange={(row, st) => handleUpdateEnquiry(row.id, { status: st })}
         extraRowActions={[
           {
             label: 'Approve',
             icon: UserCheck,
+            show: (row) => row.approvalStatus !== 'Approved',
             onClick: async (row) => {
               await api.updateServiceEnquiryApproval(row.id, { approvalStatus: 'Approved' });
               toast.success(`${row.enquiryId} Approved`);
@@ -513,6 +526,7 @@ export default function ServiceEnquiriesPage() {
           {
             label: 'Reject',
             icon: MessageSquare,
+            show: (row) => row.approvalStatus !== 'Rejected',
             onClick: async (row) => {
               await api.updateServiceEnquiryApproval(row.id, { approvalStatus: 'Rejected', rejectionReason: 'Rejected via admin table' });
               toast.warning(`${row.enquiryId} Rejected`);
@@ -522,6 +536,7 @@ export default function ServiceEnquiriesPage() {
           {
             label: 'Convert to Booking',
             icon: CalendarCheck,
+            show: (row) => row.status !== 'Converted' && !row.convertedBooking,
             onClick: async (row) => {
               const full = await api.getServiceEnquiry(row.id);
               setSelected(full);
@@ -868,11 +883,63 @@ export default function ServiceEnquiriesPage() {
           </div>
           <div><label className={labelCls}>Remarks</label><input className={inputCls} value={createForm.remarks} onChange={(e) => setCreateForm({ ...createForm, remarks: e.target.value })} /></div>
           <div><label className={labelCls}>Special Instructions / Problem Description</label><textarea rows={2} className={inputCls} value={createForm.specialInstructions || createForm.problemDescription} onChange={(e) => setCreateForm({ ...createForm, specialInstructions: e.target.value, problemDescription: e.target.value })} /></div>
-          <div className="flex justify-end gap-2 pt-2">
-            <button type="button" onClick={() => setCreateOpen(false)} className="px-4 py-2 rounded-xl border text-xs font-semibold">Cancel</button>
-            <button type="submit" disabled={savingEnquiry} className="px-5 py-2 rounded-xl bg-[#6255F5] text-white text-xs font-semibold disabled:opacity-50">
-              {savingEnquiry ? 'Saving...' : editingEnquiry ? 'Update Enquiry' : 'Register Enquiry'}
-            </button>
+          {editingEnquiry && confirmDeleteEnquiry && (
+            <div className="p-3 rounded-xl bg-red-50 dark:bg-red-500/10 border border-red-200 dark:border-red-500/30 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
+              <span className="font-semibold text-red-700 dark:text-red-300">
+                Permanently delete service enquiry {editingEnquiry.enquiryId}?
+              </span>
+              <div className="flex items-center justify-end gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setConfirmDeleteEnquiry(false)}
+                  disabled={deletingEnquiry}
+                  className="px-3 py-1.5 rounded-lg border border-red-200 dark:border-red-500/30 text-red-700 dark:text-red-300 font-semibold hover:bg-red-100/60 dark:hover:bg-red-500/20"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  disabled={deletingEnquiry}
+                  onClick={async () => {
+                    setDeletingEnquiry(true);
+                    try {
+                      await api.deleteServiceEnquiry(editingEnquiry.id || editingEnquiry._id);
+                      toast.success(`${editingEnquiry.enquiryId || 'Service enquiry'} deleted.`);
+                      setConfirmDeleteEnquiry(false);
+                      setCreateOpen(false);
+                      fetchEnquiries();
+                    } catch (err) {
+                      toast.error(extractApiError(err, 'Failed to delete service enquiry.'));
+                    } finally {
+                      setDeletingEnquiry(false);
+                    }
+                  }}
+                  className="px-3 py-1.5 rounded-lg bg-red-600 hover:bg-red-700 text-white font-semibold disabled:opacity-50"
+                >
+                  {deletingEnquiry ? 'Deleting...' : 'Confirm Delete'}
+                </button>
+              </div>
+            </div>
+          )}
+
+          <div className="flex items-center justify-between gap-2 pt-2">
+            <div>
+              {editingEnquiry && !confirmDeleteEnquiry && (
+                <button
+                  type="button"
+                  onClick={() => setConfirmDeleteEnquiry(true)}
+                  className="px-3.5 py-2 rounded-xl border border-red-200 dark:border-red-500/30 text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-500/10 text-xs font-semibold"
+                >
+                  Delete Enquiry
+                </button>
+              )}
+            </div>
+            <div className="flex items-center gap-2">
+              <button type="button" onClick={() => setCreateOpen(false)} className="px-4 py-2 rounded-xl border text-xs font-semibold">Cancel</button>
+              <button type="submit" disabled={savingEnquiry || deletingEnquiry} className="px-5 py-2 rounded-xl bg-[#6255F5] text-white text-xs font-semibold disabled:opacity-50">
+                {savingEnquiry ? 'Saving...' : editingEnquiry ? 'Update Enquiry' : 'Register Enquiry'}
+              </button>
+            </div>
           </div>
         </form>
       </AdminModal>

@@ -266,11 +266,6 @@ export default function ServiceBookingsPage() {
             await api.deleteServiceBooking(r.id);
             fetchBookings();
           }}
-          statusOptions={BOOKING_STATUSES}
-          onStatusChange={async (row, st) => {
-            await api.updateServiceBooking(row.id, { status: st });
-            fetchBookings();
-          }}
           extraRowActions={[
             {
               label: 'Complete & Log Service',

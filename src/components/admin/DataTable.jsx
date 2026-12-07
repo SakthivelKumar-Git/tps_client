@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import {
   Search,
   Download,
@@ -6,21 +6,27 @@ import {
   ArrowUpDown,
   ChevronLeft,
   ChevronRight,
-  Eye,
-  Edit3,
-  Trash2,
-  MoreHorizontal,
   X,
   RefreshCw,
-  AlertCircle,
-  Columns3
+  AlertCircle
 } from 'lucide-react';
 import { exportToCsv } from '../../utils/crmUtils';
+import { useAuth } from '../../context/AuthContext';
+import {
+  buildTableKey,
+  getSavedVisibleColumns,
+  persistTableColumns,
+  resolveVisibleColumns
+} from '../../utils/tablePreferences';
 import { ConfirmDialog } from './AdminModal';
 import CustomSelect from './CustomSelect';
+import ActionColumn from './ActionColumn';
+import ColumnVisibilityManager from './ColumnVisibilityManager';
+import Tooltip from '../common/Tooltip';
 
 export default function DataTable({
   title,
+  tableKey,
   columns = [],
   data = [],
   loading = false,
@@ -56,13 +62,30 @@ export default function DataTable({
   emptyTitle = 'No records found',
   emptySubtitle = 'Try adjusting your search or filter criteria.'
 }) {
+  const { user, updateUserTablePreferences } = useAuth() || {};
+  const userId = user?.id || user?._id || null;
+  const resolvedTableKey = useMemo(
+    () => buildTableKey(tableKey, exportFilename, title),
+    [tableKey, exportFilename, title]
+  );
+  const safeColumns = useMemo(() => (Array.isArray(columns) ? columns : []), [columns]);
+  const safeData = Array.isArray(data) ? data : [];
+
   const [localSearch, setLocalSearch] = useState(search);
-  const [hiddenCols, setHiddenCols] = useState([]);
-  const [showColMenu, setShowColMenu] = useState(false);
+  const [visibleColKeys, setVisibleColKeys] = useState(() =>
+    getSavedVisibleColumns({ user, tableKey: resolvedTableKey, columns: safeColumns })
+  );
   const [openMenuRowId, setOpenMenuRowId] = useState(null);
+  const [menuPos, setMenuPos] = useState({ top: 0, right: 0 });
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [deleting, setDeleting] = useState(false);
-  const colMenuRef = useRef(null);
+
+  // Re-hydrate when user or tableKey changes (e.g. account switch or route change)
+  useEffect(() => {
+    setVisibleColKeys(
+      getSavedVisibleColumns({ user, tableKey: resolvedTableKey, columns: safeColumns })
+    );
+  }, [userId, resolvedTableKey, user?.tablePreferences?.[resolvedTableKey], safeColumns.length]);
 
   useEffect(() => {
     setLocalSearch(search);
@@ -79,25 +102,58 @@ export default function DataTable({
 
   useEffect(() => {
     const handler = (e) => {
-      if (colMenuRef.current && !colMenuRef.current.contains(e.target)) {
-        setShowColMenu(false);
-      }
       if (!e.target.closest('[data-row-menu]')) {
         setOpenMenuRowId(null);
       }
     };
+    const keyHandler = (e) => {
+      if (e.key === 'Escape') {
+        setOpenMenuRowId(null);
+      }
+    };
+    const scrollHandler = () => setOpenMenuRowId(null);
     document.addEventListener('mousedown', handler);
-    return () => document.removeEventListener('mousedown', handler);
+    document.addEventListener('keydown', keyHandler);
+    window.addEventListener('scroll', scrollHandler, true);
+    return () => {
+      document.removeEventListener('mousedown', handler);
+      document.removeEventListener('keydown', keyHandler);
+      window.removeEventListener('scroll', scrollHandler, true);
+    };
   }, []);
 
-  const safeColumns = Array.isArray(columns) ? columns : [];
-  const safeData = Array.isArray(data) ? data : [];
-  const visibleColumns = safeColumns.filter((c) => !hiddenCols.includes(c.key));
+  const visibleColumns = useMemo(
+    () => safeColumns.filter((c) => visibleColKeys.includes(c.key)),
+    [safeColumns, visibleColKeys]
+  );
 
   const toggleColumn = (key) => {
-    setHiddenCols((prev) =>
-      prev.includes(key) ? prev.filter((k) => k !== key) : [...prev, key]
-    );
+    const col = safeColumns.find((c) => c.key === key);
+    if (col?.mandatory) return;
+    setVisibleColKeys((prev) => {
+      const exists = prev.includes(key);
+      if (exists && prev.length <= 1) return prev;
+      const rawNext = exists ? prev.filter((k) => k !== key) : [...prev, key];
+      const next = resolveVisibleColumns(safeColumns, rawNext);
+      persistTableColumns({
+        userId,
+        tableKey: resolvedTableKey,
+        visibleColumns: next,
+        onLocalSync: updateUserTablePreferences
+      });
+      return next;
+    });
+  };
+
+  const resetColumns = () => {
+    const allKeys = resolveVisibleColumns(safeColumns, null);
+    setVisibleColKeys(allKeys);
+    persistTableColumns({
+      userId,
+      tableKey: resolvedTableKey,
+      visibleColumns: allKeys,
+      onLocalSync: updateUserTablePreferences
+    });
   };
 
   const activeChips = filters
@@ -137,33 +193,36 @@ export default function DataTable({
     }
   };
 
-  const hasActions = onView || onEdit || onDelete || statusOptions.length > 0 || extraRowActions.length > 0;
+  const hasActions = Boolean(onView || onEdit || onDelete || extraRowActions.length > 0);
 
   return (
-    <div className="bg-white dark:bg-[#1D1E26] border border-[#E5EAF2] dark:border-[#30313D] rounded-2xl shadow-crm-card dark:shadow-crm-dark overflow-hidden">
+    <div className="bg-white dark:bg-[#16161F]/80 dark:backdrop-blur-md border border-[#E5EAF2] dark:border-white/[0.08] rounded-2xl shadow-crm-card dark:shadow-[0_8px_32px_rgba(0,0,0,0.45)] overflow-hidden">
       {/* Toolbar */}
-      <div className="p-4 sm:p-5 border-b border-[#E5EAF2] dark:border-[#30313D] space-y-3">
+      <div className="p-4 sm:p-5 border-b border-[#E5EAF2] dark:border-white/[0.08] space-y-3">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
           {/* Left: Search + Count */}
           <div className="flex flex-wrap items-center gap-3 flex-1">
             {onSearchChange && (
               <div className="relative flex-1 min-w-[220px] max-w-sm">
-                <Search className="w-4 h-4 text-[#64748B] dark:text-[#A1A4B3] absolute left-3.5 top-1/2 -translate-y-1/2" />
+                <Search className="w-4 h-4 text-[#64748B] dark:text-[#A1A4B3] absolute start-3.5 top-1/2 -translate-y-1/2" />
                 <input
                   type="text"
                   value={localSearch}
                   onChange={(e) => setLocalSearch(e.target.value)}
                   placeholder={searchPlaceholder}
-                  className="w-full pl-9 pr-8 py-2 rounded-xl border border-[#E5EAF2] dark:border-[#30313D] bg-[#F4F7FC] dark:bg-[#242530] text-xs text-[#172B45] dark:text-[#F5F6FA] placeholder-[#64748B] dark:placeholder-[#A1A4B3] focus:outline-none focus:ring-2 focus:ring-[#6255F5]/40"
+                  className="w-full ps-9 pe-8 py-2 rounded-xl border border-[#E5EAF2] dark:border-[#30313D] bg-[#F4F7FC] dark:bg-[#242530] text-xs text-[#172B45] dark:text-[#F5F6FA] placeholder-[#64748B] dark:placeholder-[#A1A4B3] focus:outline-none focus:ring-2 focus:ring-[#6255F5]/40"
                 />
                 {localSearch && (
-                  <button
-                    type="button"
-                    onClick={() => setLocalSearch('')}
-                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-white"
-                  >
-                    <X className="w-3.5 h-3.5" />
-                  </button>
+                  <Tooltip content="Clear search">
+                    <button
+                      type="button"
+                      onClick={() => setLocalSearch('')}
+                      aria-label="Clear search"
+                      className="absolute end-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-white"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  </Tooltip>
                 )}
               </div>
             )}
@@ -184,34 +243,12 @@ export default function DataTable({
               <span>Export CSV</span>
             </button>
 
-            <div className="relative" ref={colMenuRef}>
-              <button
-                type="button"
-                onClick={() => setShowColMenu((v) => !v)}
-                className="px-3 py-2 rounded-xl border border-[#E5EAF2] dark:border-[#30313D] bg-white dark:bg-[#242530] hover:bg-slate-50 dark:hover:bg-[#2c2d3a] text-xs font-semibold text-[#172B45] dark:text-[#F5F6FA] inline-flex items-center gap-1.5 transition-colors"
-              >
-                <Columns3 className="w-3.5 h-3.5" />
-                <span>Columns</span>
-              </button>
-              {showColMenu && (
-                <div className="absolute right-0 mt-1.5 w-48 bg-white dark:bg-[#242530] border border-[#E5EAF2] dark:border-[#30313D] rounded-xl shadow-xl p-2 z-30 space-y-1">
-                  {safeColumns.map((col) => (
-                    <label
-                      key={col.key}
-                      className="flex items-center gap-2 px-2 py-1.5 rounded-lg hover:bg-slate-50 dark:hover:bg-[#1D1E26] text-xs text-[#172B45] dark:text-[#F5F6FA] cursor-pointer"
-                    >
-                      <input
-                        type="checkbox"
-                        checked={!hiddenCols.includes(col.key)}
-                        onChange={() => toggleColumn(col.key)}
-                        className="rounded accent-[#6255F5]"
-                      />
-                      <span className="truncate">{col.label}</span>
-                    </label>
-                  ))}
-                </div>
-              )}
-            </div>
+            <ColumnVisibilityManager
+              columns={safeColumns}
+              visibleKeys={visibleColKeys}
+              onToggleColumn={toggleColumn}
+              onResetDefault={resetColumns}
+            />
 
             {primaryAction}
           </div>
@@ -321,7 +358,7 @@ export default function DataTable({
         </div>
       ) : (
         <div className="overflow-x-auto">
-          <table className="w-full text-left border-collapse">
+          <table className="w-full text-start border-collapse">
             <thead>
               <tr className="bg-[#F4F7FC] dark:bg-[#242530] border-b border-[#E5EAF2] dark:border-[#30313D] text-[11px] font-bold uppercase tracking-wider text-[#64748B] dark:text-[#A1A4B3]">
                 {selectable && (
@@ -354,26 +391,26 @@ export default function DataTable({
                     )}
                   </th>
                 ))}
-                {hasActions && <th className="py-3.5 px-4 text-right whitespace-nowrap">Actions</th>}
+                {hasActions && <th className="py-3.5 px-4 text-end whitespace-nowrap">Actions</th>}
               </tr>
             </thead>
-            <tbody className="divide-y divide-[#E5EAF2] dark:divide-[#30313D] text-xs">
+            <tbody className="divide-y divide-[#E5EAF2] dark:divide-white/[0.06] text-xs">
               {loading ? (
                 Array.from({ length: 6 }).map((_, idx) => (
-                  <tr key={idx} className="animate-pulse">
+                  <tr key={idx}>
                     {selectable && (
                       <td className="py-4 px-4">
-                        <div className="w-4 h-4 rounded bg-slate-200 dark:bg-[#242530]" />
+                        <div className="w-4 h-4 rounded tps-shimmer" />
                       </td>
                     )}
                     {visibleColumns.map((c) => (
                       <td key={c.key} className="py-4 px-4">
-                        <div className="h-3.5 bg-slate-200 dark:bg-[#242530] rounded-lg w-24" />
+                        <div className="h-3.5 rounded-lg w-24 tps-shimmer" />
                       </td>
                     ))}
                     {hasActions && (
-                      <td className="py-4 px-4 text-right">
-                        <div className="h-6 w-14 bg-slate-200 dark:bg-[#242530] rounded-lg ml-auto" />
+                      <td className="py-4 px-4 text-end">
+                        <div className="h-6 w-16 rounded-lg ms-auto tps-shimmer" />
                       </td>
                     )}
                   </tr>
@@ -418,94 +455,32 @@ export default function DataTable({
                         </td>
                       ))}
                       {hasActions && (
-                        <td className="py-3.5 px-4 text-right whitespace-nowrap" data-row-menu>
-                          <div className="inline-flex items-center justify-end gap-1 relative">
-                            {onView && (
-                              <button
-                                type="button"
-                                onClick={() => onView(row)}
-                                className="p-1.5 rounded-lg text-[#64748B] dark:text-[#A1A4B3] hover:text-[#0757C8] dark:hover:text-[#7185FF] hover:bg-slate-100 dark:hover:bg-[#242530]"
-                                title="View Details"
-                              >
-                                <Eye className="w-3.5 h-3.5" />
-                              </button>
-                            )}
-                            {onEdit && (
-                              <button
-                                type="button"
-                                onClick={() => onEdit(row)}
-                                className="p-1.5 rounded-lg text-[#64748B] dark:text-[#A1A4B3] hover:text-[#6255F5] dark:hover:text-[#7185FF] hover:bg-slate-100 dark:hover:bg-[#242530]"
-                                title="Edit"
-                              >
-                                <Edit3 className="w-3.5 h-3.5" />
-                              </button>
-                            )}
-                            {onDelete && (
-                              <button
-                                type="button"
-                                onClick={() => setDeleteTarget(row)}
-                                className="p-1.5 rounded-lg text-[#64748B] dark:text-[#A1A4B3] hover:text-red-600 dark:hover:text-red-400 hover:bg-red-50 dark:hover:bg-red-500/10"
-                                title="Delete"
-                              >
-                                <Trash2 className="w-3.5 h-3.5" />
-                              </button>
-                            )}
-                            {(statusOptions.length > 0 || extraRowActions.length > 0) && (
-                              <div className="relative">
-                                <button
-                                  type="button"
-                                  onClick={() => setOpenMenuRowId(isMenuOpen ? null : rowId)}
-                                  className="p-1.5 rounded-lg text-[#64748B] dark:text-[#A1A4B3] hover:text-[#172B45] dark:hover:text-white hover:bg-slate-100 dark:hover:bg-[#242530]"
-                                  title="More Actions"
-                                >
-                                  <MoreHorizontal className="w-4 h-4" />
-                                </button>
-                                {isMenuOpen && (
-                                  <div className="absolute right-0 mt-1 w-48 bg-white dark:bg-[#242530] border border-[#E5EAF2] dark:border-[#30313D] rounded-xl shadow-xl py-1.5 z-30 text-left">
-                                    {extraRowActions.map((act, i) => (
-                                      <button
-                                        key={i}
-                                        type="button"
-                                        onClick={() => {
-                                          setOpenMenuRowId(null);
-                                          act.onClick(row);
-                                        }}
-                                        className="w-full px-3.5 py-2 text-xs font-medium text-[#172B45] dark:text-[#F5F6FA] hover:bg-[#F4F7FC] dark:hover:bg-[#1D1E26] flex items-center gap-2"
-                                      >
-                                        {act.icon && <act.icon className="w-3.5 h-3.5 text-[#6255F5] dark:text-[#7185FF]" />}
-                                        <span>{act.label}</span>
-                                      </button>
-                                    ))}
-                                    {statusOptions.length > 0 && onStatusChange && (
-                                      <>
-                                        <div className="px-3.5 py-1 text-[10px] font-bold uppercase tracking-wider text-[#64748B] dark:text-[#A1A4B3] border-t border-[#E5EAF2] dark:border-[#30313D] mt-1 pt-1.5">
-                                          Change Status
-                                        </div>
-                                        {statusOptions.map((st) => (
-                                          <button
-                                            key={st}
-                                            type="button"
-                                            onClick={() => {
-                                              setOpenMenuRowId(null);
-                                              onStatusChange(row, st);
-                                            }}
-                                            className={`w-full px-3.5 py-1.5 text-xs hover:bg-[#F4F7FC] dark:hover:bg-[#1D1E26] flex items-center justify-between ${
-                                              row.status === st || row.bookingStatus === st
-                                                ? 'font-bold text-[#6255F5] dark:text-[#7185FF]'
-                                                : 'text-[#172B45] dark:text-[#F5F6FA]'
-                                            }`}
-                                          >
-                                            <span>{st}</span>
-                                          </button>
-                                        ))}
-                                      </>
-                                    )}
-                                  </div>
-                                )}
-                              </div>
-                            )}
-                          </div>
-                        </td>
+                        <ActionColumn
+                          row={row}
+                          onView={onView}
+                          onEdit={onEdit}
+                          onDelete={onDelete ? (r) => setDeleteTarget(r) : undefined}
+                          extraRowActions={extraRowActions}
+                          isMenuOpen={isMenuOpen}
+                          menuPos={menuPos}
+                          onToggleMenu={(e) => {
+                            if (isMenuOpen) {
+                              setOpenMenuRowId(null);
+                              return;
+                            }
+                            const rect = e.currentTarget.getBoundingClientRect();
+                            const openUp = window.innerHeight - rect.bottom < 220;
+                            const isRtl = document.documentElement.dir === 'rtl';
+                            setMenuPos({
+                              top: openUp ? undefined : rect.bottom + 6,
+                              bottom: openUp ? window.innerHeight - rect.top + 6 : undefined,
+                              right: isRtl ? undefined : Math.max(12, window.innerWidth - rect.right),
+                              left: isRtl ? Math.max(12, rect.left) : undefined
+                            });
+                            setOpenMenuRowId(rowId);
+                          }}
+                          onCloseMenu={() => setOpenMenuRowId(null)}
+                        />
                       )}
                     </tr>
                   );
@@ -537,22 +512,28 @@ export default function DataTable({
           </div>
 
           <div className="flex items-center gap-1.5">
-            <button
-              type="button"
-              disabled={(pagination.page || 1) <= 1}
-              onClick={() => onPageChange((pagination.page || 1) - 1)}
-              className="p-1.5 rounded-lg border border-[#E5EAF2] dark:border-[#30313D] bg-white dark:bg-[#242530] text-[#172B45] dark:text-[#F5F6FA] disabled:opacity-40 hover:bg-slate-50 dark:hover:bg-[#1D1E26]"
-            >
-              <ChevronLeft className="w-4 h-4" />
-            </button>
-            <button
-              type="button"
-              disabled={(pagination.page || 1) >= (pagination.totalPages || 1)}
-              onClick={() => onPageChange((pagination.page || 1) + 1)}
-              className="p-1.5 rounded-lg border border-[#E5EAF2] dark:border-[#30313D] bg-white dark:bg-[#242530] text-[#172B45] dark:text-[#F5F6FA] disabled:opacity-40 hover:bg-slate-50 dark:hover:bg-[#1D1E26]"
-            >
-              <ChevronRight className="w-4 h-4" />
-            </button>
+            <Tooltip content="Previous Page">
+              <button
+                type="button"
+                aria-label="Previous Page"
+                disabled={(pagination.page || 1) <= 1}
+                onClick={() => onPageChange((pagination.page || 1) - 1)}
+                className="p-1.5 rounded-lg border border-[#E5EAF2] dark:border-[#30313D] bg-white dark:bg-[#242530] text-[#172B45] dark:text-[#F5F6FA] disabled:opacity-40 hover:bg-slate-50 dark:hover:bg-[#1D1E26]"
+              >
+                <ChevronLeft className="w-4 h-4" />
+              </button>
+            </Tooltip>
+            <Tooltip content="Next Page">
+              <button
+                type="button"
+                aria-label="Next Page"
+                disabled={(pagination.page || 1) >= (pagination.totalPages || 1)}
+                onClick={() => onPageChange((pagination.page || 1) + 1)}
+                className="p-1.5 rounded-lg border border-[#E5EAF2] dark:border-[#30313D] bg-white dark:bg-[#242530] text-[#172B45] dark:text-[#F5F6FA] disabled:opacity-40 hover:bg-slate-50 dark:hover:bg-[#1D1E26]"
+              >
+                <ChevronRight className="w-4 h-4" />
+              </button>
+            </Tooltip>
           </div>
         </div>
       )}

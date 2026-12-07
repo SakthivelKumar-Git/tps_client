@@ -26,13 +26,17 @@ export default {
           'bg-light': '#F4F7FC',
           'card-light': '#FFFFFF',
           'border-light': '#E5EAF2',
-          'bg-dark': '#111218',
-          'sidebar-dark': '#171821',
-          'card-dark': '#1D1E26',
-          'elevated-dark': '#242530',
-          'border-dark': '#30313D',
+          'bg-dark': '#0A0A0E',
+          'sidebar-dark': '#0E0E14',
+          'card-dark': '#16161F',
+          'elevated-dark': '#1E1E29',
+          'border-dark': '#2A2A38',
           'text-dark': '#F5F6FA',
-          'muted-dark': '#A1A4B3'
+          'muted-dark': '#A1A4B3',
+          'burgundy': '#9E1B42',
+          'burgundy-hover': '#B11E4D',
+          'rose': '#E15B64',
+          'champagne': '#E7C8B5'
         }
       },
       fontFamily: {
@@ -41,7 +45,7 @@ export default {
       },
       backgroundImage: {
         'navy-gradient': 'linear-gradient(135deg, #082B55 0%, #0757C8 100%)',
-        'crm-accent-gradient': 'linear-gradient(135deg, #6255F5 0%, #0757C8 100%)',
+        'crm-accent-gradient': 'linear-gradient(135deg, #8C1D40 0%, #B11E4D 55%, #E15B64 100%)',
         'hero-radial': 'radial-gradient(circle at 68% 48%, rgba(22, 133, 232, 0.14) 0%, rgba(244, 248, 252, 0.7) 48%, #FFFFFF 82%)',
       },
       boxShadow: {

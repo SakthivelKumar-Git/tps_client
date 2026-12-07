@@ -40,13 +40,13 @@
 }
 
 .dark ::-webkit-scrollbar-track {
-  background: #111218;
+  background: #0A0A0E;
 }
 .dark ::-webkit-scrollbar-thumb {
-  background: #30313D;
+  background: #2A2A38;
 }
 .dark ::-webkit-scrollbar-thumb:hover {
-  background: #7185FF;
+  background: #9E1B42;
 }
 
 /* Subtle engineering dot grid */
@@ -83,16 +83,124 @@
 }
 
 /* CRM Interface Theme Variants */
-[data-crm-theme='bordered'] .crm-card {
+[data-crm-theme='bordered'] .crm-card,
+[data-crm-theme='bordered'] .crm-main .rounded-2xl.border,
+[data-crm-theme='bordered'] .crm-main .rounded-xl.border,
+[data-crm-theme='bordered'] .crm-header {
   box-shadow: none !important;
   border-width: 1.5px !important;
   border-color: #CBD5E1 !important;
 }
-.dark[data-crm-theme='bordered'] .crm-card {
+
+.dark[data-crm-theme='bordered'] .crm-card,
+.dark[data-crm-theme='bordered'] .crm-main .rounded-2xl.border,
+.dark[data-crm-theme='bordered'] .crm-main .rounded-xl.border,
+.dark[data-crm-theme='bordered'] .crm-header {
+  box-shadow: none !important;
+  border-width: 1.5px !important;
   border-color: #3F4254 !important;
 }
 
+[data-crm-theme='bordered'] .crm-main table {
+  border-collapse: separate;
+  border-spacing: 0;
+}
+
+[data-crm-theme='bordered'] .crm-main table th,
+[data-crm-theme='bordered'] .crm-main table td {
+  border-bottom-width: 1px;
+}
+
 [data-crm-theme='semi-dark'] .crm-sidebar {
-  background-color: #131624 !important;
-  border-color: #262A3E !important;
+  background-color: #150C12 !important;
+  border-color: rgba(255, 255, 255, 0.08) !important;
+}
+
+.dark[data-crm-theme='semi-dark'] .crm-sidebar {
+  background-color: #09080C !important;
+  border-color: rgba(255, 255, 255, 0.08) !important;
+}
+
+[dir='rtl'] .crm-main th:not(.text-center):not(.text-right):not(.text-end),
+[dir='rtl'] .crm-main td:not(.text-center):not(.text-right):not(.text-end) {
+  text-align: start;
+}
+
+/* True Power Solutions Branded Loader & Shimmer Keyframes */
+@keyframes tps-spin-slow {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes tps-spin-reverse {
+  to {
+    transform: rotate(-360deg);
+  }
+}
+
+@keyframes tps-pulse-ring {
+  0%, 100% {
+    transform: scale(0.95);
+    opacity: 0.45;
+  }
+  50% {
+    transform: scale(1.06);
+    opacity: 0.9;
+  }
+}
+
+@keyframes tps-wave-progress {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(220%);
+  }
+}
+
+@keyframes tps-shimmer {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
+
+.tps-spin-slow {
+  animation: tps-spin-slow 2.4s linear infinite;
+}
+
+.tps-spin-reverse {
+  animation: tps-spin-reverse 3.2s linear infinite;
+}
+
+.tps-pulse-ring {
+  animation: tps-pulse-ring 2s ease-in-out infinite;
+}
+
+.tps-wave-progress {
+  animation: tps-wave-progress 1.6s ease-in-out infinite;
+}
+
+.tps-shimmer {
+  background: linear-gradient(90deg, rgba(226, 232, 240, 0.7) 25%, rgba(241, 245, 249, 0.95) 50%, rgba(226, 232, 240, 0.7) 75%);
+  background-size: 200% 100%;
+  animation: tps-shimmer 1.5s infinite linear;
+}
+
+.dark .tps-shimmer {
+  background: linear-gradient(90deg, rgba(26, 24, 34, 0.85) 25%, rgba(158, 27, 66, 0.18) 50%, rgba(26, 24, 34, 0.85) 75%);
+  background-size: 200% 100%;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tps-spin-slow,
+  .tps-spin-reverse,
+  .tps-pulse-ring,
+  .tps-wave-progress,
+  .tps-shimmer {
+    animation: none !important;
+  }
 }

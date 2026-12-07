@@ -156,7 +156,7 @@ export default function About() {
               href={`tel:${companyData.primaryPhone}`}
               className="px-5 py-3 rounded-full bg-brand-orange hover:bg-brand-orange-hover text-white font-semibold text-xs shadow-brand-orange transition-all"
             >
-              Call +91 91597 87878
+              Call {companyData.primaryPhone || '+91 91597 87878'}
             </a>
             <Link
               to="/contact"

@@ -1,11 +1,23 @@
 import React, { useState, useEffect } from 'react';
-import { Plus, RefreshCw } from 'lucide-react';
+import { Plus, RefreshCw, CreditCard } from 'lucide-react';
 import { api } from '../../services/api';
 import DataTable from '../../components/admin/DataTable';
 import StatusBadge from '../../components/admin/StatusBadge';
 import CustomSelect from '../../components/admin/CustomSelect';
 import { AdminModal } from '../../components/admin/AdminModal';
-import { formatDate, formatCurrency, formatInputDate, inputCls, labelCls, cardCls } from '../../utils/crmUtils';
+import AmcRenewalModal from '../../components/admin/AmcRenewalModal';
+import AmcDetailModal from '../../components/admin/AmcDetailModal';
+import {
+  calculateNextMaintenanceDate,
+  formatDate,
+  formatCurrency,
+  formatInputDate,
+  getIstTodayKey,
+  inputCls,
+  labelCls,
+  cardCls,
+  validateNextMaintenanceDate
+} from '../../utils/crmUtils';
 
 export function WarrantyReportPage() {
   const [items, setItems] = useState([]);
@@ -17,6 +29,9 @@ export function WarrantyReportPage() {
 
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState(null);
+  const [formError, setFormError] = useState('');
+  const [renewTargetId, setRenewTargetId] = useState(null);
+  const [detailState, setDetailState] = useState({ id: null, tab: 'overview' });
   const [form, setForm] = useState({
     customerName: '',
     phone: '',
@@ -207,6 +222,9 @@ export function AmcReportPage() {
 
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState(null);
+  const [formError, setFormError] = useState('');
+  const [renewTargetId, setRenewTargetId] = useState(null);
+  const [detailState, setDetailState] = useState({ id: null, tab: 'overview' });
   const [form, setForm] = useState({
     agreementNumber: '',
     customerName: '',
@@ -242,25 +260,76 @@ export function AmcReportPage() {
 
   const handleSave = async (e) => {
     e.preventDefault();
-    if (editing) {
-      await api.updateAmc(editing.id, form);
-    } else {
-      await api.createAmc(form);
+    if (!form.startDate || !form.endDate || form.endDate <= form.startDate) {
+      setFormError('AMC End Date must be after AMC Start Date.');
+      return;
     }
-    setModalOpen(false);
-    fetchItems();
+    const maintErr = validateNextMaintenanceDate({
+      nextMaintenanceDate: form.nextMaintenanceDate,
+      startDate: form.startDate,
+      endDate: form.endDate
+    });
+    if (maintErr) {
+      setFormError(maintErr);
+      return;
+    }
+    setFormError('');
+    try {
+      if (editing) {
+        await api.updateAmc(editing.id, form);
+      } else {
+        await api.createAmc(form);
+      }
+      setModalOpen(false);
+      fetchItems();
+    } catch (err) {
+      setFormError(err?.response?.data?.message || 'Failed to save AMC contract.');
+    }
   };
 
   const columns = [
-    { key: 'agreementNumber', label: 'Agreement No', render: (r) => <span className="font-bold text-[#6255F5]">{r.agreementNumber}</span> },
-    { key: 'customerName', label: 'Customer', render: (r) => <span className="font-semibold">{r.customerName}</span> },
+    { key: 'agreementNumber', label: 'Agreement No', mandatory: true, render: (r) => <span className="font-bold text-[#6255F5]">{r.agreementNumber}</span> },
+    { key: 'customerName', label: 'Customer', mandatory: true, render: (r) => <span className="font-semibold">{r.customerName}</span> },
     { key: 'productName', label: 'Product' },
-    { key: 'startDate', label: 'Start Date', render: (r) => formatDate(r.startDate) },
-    { key: 'endDate', label: 'End Date', render: (r) => formatDate(r.endDate) },
-    { key: 'contractAmount', label: 'Amount', render: (r) => <span className="font-semibold">{formatCurrency(r.contractAmount)}</span> },
+    { key: 'brand', label: 'Brand', render: (r) => r.brand || '—' },
+    { key: 'model', label: 'Model', render: (r) => r.model || '—' },
+    { key: 'serialNumber', label: 'Serial No', render: (r) => (r.serialNumber ? <span className="font-mono">{r.serialNumber}</span> : '—') },
+    { key: 'warrantyEndDate', label: 'Warranty End', render: (r) => (r.warrantyEndDate ? formatDate(r.warrantyEndDate) : '—') },
+    { key: 'startDate', label: 'AMC Start', render: (r) => formatDate(r.startDate) },
+    { key: 'endDate', label: 'AMC End', render: (r) => formatDate(r.endDate) },
+    {
+      key: 'daysRemaining',
+      label: 'Days Remaining',
+      render: (r) => {
+        if (r.daysRemaining === null || r.daysRemaining === undefined) return '—';
+        if (r.daysRemaining < 0) return <span className="font-semibold text-red-600">{Math.abs(r.daysRemaining)}d overdue</span>;
+        return (
+          <span className={`font-semibold ${r.daysRemaining <= 30 ? 'text-amber-600' : 'text-emerald-600'}`}>
+            {r.daysRemaining}d
+          </span>
+        );
+      }
+    },
+    { key: 'contractAmount', label: 'AMC Amount', render: (r) => <span className="font-semibold">{formatCurrency(r.totalPayable || r.contractAmount)}</span> },
+    { key: 'paymentStatus', label: 'Payment Status', render: (r) => <StatusBadge status={r.paymentStatus || 'Pending'} /> },
     { key: 'serviceFrequency', label: 'Frequency' },
-    { key: 'nextMaintenanceDate', label: 'Next Maintenance', render: (r) => formatDate(r.nextMaintenanceDate) },
-    { key: 'amcStatus', label: 'AMC Status', render: (r) => <StatusBadge status={r.amcStatus} /> }
+    {
+      key: 'nextMaintenanceDate',
+      label: 'Next Maintenance',
+      render: (r) =>
+        r.nextMaintenanceDate ? (
+          <div className="space-y-0.5">
+            <div>{formatDate(r.nextMaintenanceDate)}</div>
+            {r.maintenanceStatus && r.maintenanceStatus !== 'Not Scheduled' && (
+              <StatusBadge status={r.maintenanceStatus} />
+            )}
+          </div>
+        ) : (
+          '—'
+        )
+    },
+    { key: 'assignedEmployeeName', label: 'Technician', render: (r) => r.assignedEmployeeName || 'Unassigned' },
+    { key: 'amcStatus', label: 'AMC Status', mandatory: true, render: (r) => <StatusBadge status={r.amcStatus} /> }
   ];
 
   return (
@@ -268,12 +337,12 @@ export function AmcReportPage() {
       <div>
         <h1 className="font-heading font-bold text-2xl">AMC Contracts &amp; Expiry Report</h1>
         <p className="text-xs text-[#64748B] dark:text-[#A1A4B3]">
-          Monitor Annual Maintenance Contracts — active agreements, expiring soon, and expired renewals.
+          Monitor Annual Maintenance Contracts — upcoming, active agreements, expiring soon, and renewals with payment verification.
         </p>
       </div>
 
       <div className="flex flex-wrap gap-2">
-        {['All', 'Active', 'Expiring Soon', 'Expired'].map((tab) => (
+        {['All', 'Upcoming', 'Active', 'Expiring Soon', 'Expired'].map((tab) => (
           <button
             key={tab}
             type="button"
@@ -291,6 +360,7 @@ export function AmcReportPage() {
 
       <DataTable
         title="AMC Contracts"
+        tableKey="amc-contracts-report"
         columns={columns}
         data={items}
         loading={loading}
@@ -299,9 +369,11 @@ export function AmcReportPage() {
         onLimitChange={(limit) => setPagination((prev) => ({ ...prev, limit, page: 1 }))}
         search={search}
         onSearchChange={setSearch}
-        searchPlaceholder="Search agreement no, customer, product..."
+        searchPlaceholder="Search agreement no, customer, product, serial no..."
+        onView={(r) => setDetailState({ id: r.id, tab: 'overview' })}
         onEdit={(r) => {
           setEditing(r);
+          setFormError('');
           setForm({
             agreementNumber: r.agreementNumber,
             customerName: r.customerName,
@@ -322,19 +394,16 @@ export function AmcReportPage() {
         }}
         extraRowActions={[
           {
-            label: 'Renew 1 Year',
+            label: 'Renew',
+            tooltip: 'Renew',
             icon: RefreshCw,
-            onClick: async (r) => {
-              const start = new Date();
-              const newEnd = new Date();
-              newEnd.setFullYear(newEnd.getFullYear() + 1);
-              await api.renewAmc(r.id, {
-                newStartDate: start.toISOString(),
-                newEndDate: newEnd.toISOString(),
-                notes: 'Renewed 1 Year from AMC Dashboard'
-              });
-              fetchItems();
-            }
+            onClick: (r) => setRenewTargetId(r.id)
+          },
+          {
+            label: 'Payment History',
+            tooltip: 'Payment History',
+            icon: CreditCard,
+            onClick: (r) => setDetailState({ id: r.id, tab: 'payments' })
           }
         ]}
         exportFilename="tps-amc-report"
@@ -343,17 +412,27 @@ export function AmcReportPage() {
             type="button"
             onClick={() => {
               setEditing(null);
+              setFormError('');
+              const startStr = getIstTodayKey();
+              const endDt = new Date(`${startStr}T00:00:00Z`);
+              endDt.setUTCFullYear(endDt.getUTCFullYear() + 1);
+              endDt.setUTCDate(endDt.getUTCDate() - 1);
+              const endStr = endDt.toISOString().slice(0, 10);
               setForm({
                 agreementNumber: '',
                 customerName: '',
                 phone: '',
                 productName: '',
                 brand: '',
-                startDate: new Date().toISOString().split('T')[0],
-                endDate: '',
+                startDate: startStr,
+                endDate: endStr,
                 contractAmount: 0,
                 serviceFrequency: 'Quarterly',
-                nextMaintenanceDate: ''
+                nextMaintenanceDate: calculateNextMaintenanceDate({
+                  startDate: startStr,
+                  endDate: endStr,
+                  serviceFrequency: 'Quarterly'
+                })
               });
               setModalOpen(true);
             }}
@@ -366,19 +445,89 @@ export function AmcReportPage() {
 
       <AdminModal isOpen={modalOpen} onClose={() => setModalOpen(false)} title={editing ? 'Edit AMC Contract' : 'Create AMC Contract'}>
         <form onSubmit={handleSave} className="space-y-3.5">
+          {formError && (
+            <div className="p-3 rounded-xl bg-red-50 dark:bg-red-500/10 border border-red-200 dark:border-red-500/30 text-xs text-red-700 dark:text-red-300">
+              {formError}
+            </div>
+          )}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div><label className={labelCls}>Agreement Number (auto if blank)</label><input className={inputCls} value={form.agreementNumber} onChange={(e) => setForm({ ...form, agreementNumber: e.target.value })} /></div>
             <div><label className={labelCls}>Customer Name *</label><input required className={inputCls} value={form.customerName} onChange={(e) => setForm({ ...form, customerName: e.target.value })} /></div>
             <div><label className={labelCls}>Phone</label><input className={inputCls} value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} /></div>
             <div><label className={labelCls}>Product Name *</label><input required className={inputCls} value={form.productName} onChange={(e) => setForm({ ...form, productName: e.target.value })} /></div>
-            <div><label className={labelCls}>Start Date *</label><input type="date" required className={inputCls} value={form.startDate} onChange={(e) => setForm({ ...form, startDate: e.target.value })} /></div>
-            <div><label className={labelCls}>End Date *</label><input type="date" required className={inputCls} value={form.endDate} onChange={(e) => setForm({ ...form, endDate: e.target.value })} /></div>
+            <div>
+              <label className={labelCls}>Start Date *</label>
+              <input
+                type="date"
+                required
+                className={inputCls}
+                value={form.startDate}
+                onChange={(e) => {
+                  const startDate = e.target.value;
+                  setForm((prev) => ({
+                    ...prev,
+                    startDate,
+                    nextMaintenanceDate: calculateNextMaintenanceDate({
+                      startDate,
+                      endDate: prev.endDate,
+                      serviceFrequency: prev.serviceFrequency
+                    })
+                  }));
+                }}
+              />
+            </div>
+            <div>
+              <label className={labelCls}>End Date *</label>
+              <input
+                type="date"
+                required
+                className={inputCls}
+                value={form.endDate}
+                onChange={(e) => {
+                  const endDate = e.target.value;
+                  setForm((prev) => ({
+                    ...prev,
+                    endDate,
+                    nextMaintenanceDate: calculateNextMaintenanceDate({
+                      startDate: prev.startDate,
+                      endDate,
+                      serviceFrequency: prev.serviceFrequency
+                    })
+                  }));
+                }}
+              />
+            </div>
             <div><label className={labelCls}>Contract Amount (₹)</label><input type="number" min="0" className={inputCls} value={form.contractAmount} onChange={(e) => setForm({ ...form, contractAmount: e.target.value })} /></div>
             <div>
               <label className={labelCls}>Service Frequency</label>
-              <CustomSelect searchable={false} value={form.serviceFrequency} onChange={(val) => setForm({ ...form, serviceFrequency: val })} options={['Monthly', 'Quarterly', 'Half-Yearly', 'Annual']} />
+              <CustomSelect
+                searchable={false}
+                value={form.serviceFrequency}
+                onChange={(val) =>
+                  setForm((prev) => ({
+                    ...prev,
+                    serviceFrequency: val,
+                    nextMaintenanceDate: calculateNextMaintenanceDate({
+                      startDate: prev.startDate,
+                      endDate: prev.endDate,
+                      serviceFrequency: val
+                    })
+                  }))
+                }
+                options={['Monthly', 'Quarterly', 'Half-Yearly', 'Annual']}
+              />
             </div>
-            <div><label className={labelCls}>Next Maintenance Date</label><input type="date" className={inputCls} value={form.nextMaintenanceDate} onChange={(e) => setForm({ ...form, nextMaintenanceDate: e.target.value })} /></div>
+            <div>
+              <label className={labelCls}>Next Maintenance Date</label>
+              <input
+                type="date"
+                min={form.startDate && form.startDate > getIstTodayKey() ? form.startDate : getIstTodayKey()}
+                max={form.endDate || undefined}
+                className={inputCls}
+                value={form.nextMaintenanceDate}
+                onChange={(e) => setForm({ ...form, nextMaintenanceDate: e.target.value })}
+              />
+            </div>
           </div>
           <div className="flex justify-end gap-2 pt-2">
             <button type="button" onClick={() => setModalOpen(false)} className="px-4 py-2 rounded-xl border text-xs font-semibold">Cancel</button>
@@ -386,6 +535,21 @@ export function AmcReportPage() {
           </div>
         </form>
       </AdminModal>
+
+      <AmcRenewalModal
+        isOpen={Boolean(renewTargetId)}
+        amcId={renewTargetId}
+        onClose={() => setRenewTargetId(null)}
+        onRenewed={() => fetchItems()}
+      />
+
+      <AmcDetailModal
+        isOpen={Boolean(detailState.id)}
+        amcId={detailState.id}
+        initialTab={detailState.tab}
+        onClose={() => setDetailState({ id: null, tab: 'overview' })}
+        onUpdated={() => fetchItems()}
+      />
     </div>
   );
 }

@@ -2,6 +2,8 @@ import React, { useState, useEffect } from 'react';
 import { Routes, Route, useLocation, Link, Navigate } from 'react-router-dom';
 import { MotionConfig } from 'framer-motion';
 import ErrorBoundary from './components/ErrorBoundary';
+import { GlobalLoader } from './components/common/Loaders';
+import RouteMetaSync from './components/common/RouteMetaSync';
 import { useAuth, getHomeRouteForUser } from './context/AuthContext';
 import { CrmCacheProvider } from './context/CrmCacheContext';
 import Navbar from './components/Navbar';
@@ -39,12 +41,13 @@ import ServiceDetailsPage from './pages/admin/ServiceDetailsPage';
 import FollowUpsPage from './pages/admin/FollowUpsPage';
 import { WarrantyReportPage, AmcReportPage, LeadStatusReportPage } from './pages/admin/WarrantyAmcPages';
 import { DealersPage, EmployeesPage } from './pages/admin/DealersEmployeesPages';
-import { BrandsPage, ProductsPage, MasterListPage } from './pages/admin/MasterDataPages';
+import { BrandsPage, ProductsPage, MasterListPage, ServiceCatalogPage } from './pages/admin/MasterDataPages';
 import ReportsPage from './pages/admin/ReportsPage';
 import {
   AdminUsersPage,
   RolesPermissionsPage,
   CompanySettingsPage,
+  WebsiteContentPage,
   ProfileSettingsPage
 } from './pages/admin/SettingsPages';
 import {
@@ -71,9 +74,21 @@ import {
   EmployeeProfilePage,
   EmployeeChangePasswordPage
 } from './pages/employee/EmployeePortalPages';
+import {
+  EmployeeLeaveManagementPage,
+  EmployeeLeaveHistoryPage,
+  EmployeeAttendanceHistoryPage
+} from './pages/employee/EmployeeLeaveAndHistoryPages';
 
 // Auth — Forgot / Reset Password
 import { ForgotPasswordPage, ResetPasswordPage } from './pages/auth/PasswordRecoveryPages';
+
+// HR & Attendance
+const HrAttendanceDashboardPage = React.lazy(() => import('./pages/admin/HrAttendancePages').then((m) => ({ default: m.HrAttendanceDashboardPage })));
+const HrHolidaysPage = React.lazy(() => import('./pages/admin/HrAttendancePages').then((m) => ({ default: m.HrHolidaysPage })));
+const HrShiftsSettingsPage = React.lazy(() => import('./pages/admin/HrAttendancePages').then((m) => ({ default: m.HrShiftsSettingsPage })));
+const HrLeavesPage = React.lazy(() => import('./pages/admin/HrAttendancePages').then((m) => ({ default: m.HrLeavesPage })));
+const HrCorrectionsPage = React.lazy(() => import('./pages/admin/HrAttendancePages').then((m) => ({ default: m.HrCorrectionsPage })));
 
 function ScrollToTop() {
   const { pathname } = useLocation();
@@ -110,7 +125,8 @@ function NotFound({ adminMode = false }) {
 function PermissionRoute({ perms, children }) {
   const { user, loading, hasAnyPermission } = useAuth();
   if (loading) return null;
-  if (!perms || perms.length === 0 || hasAnyPermission(perms)) return children;
+  const websiteAdmin = perms?.includes('website.manage') && ['Admin', 'Super Admin'].includes(user?.role);
+  if (!perms || perms.length === 0 || websiteAdmin || hasAnyPermission(perms)) return children;
   const fallbackRoute = getHomeRouteForUser(user);
   return (
     <div className="min-h-[60vh] flex flex-col items-center justify-center py-16 px-4 text-center space-y-4">
@@ -164,15 +180,25 @@ export default function App() {
   return (
     <MotionConfig reducedMotion="user">
       <CrmCacheProvider>
-      <div className="min-h-screen flex flex-col bg-white text-brand-dark selection:bg-brand-orange selection:text-white">
+      <div className="min-h-screen flex flex-col bg-white text-brand-dark overflow-x-clip selection:bg-brand-orange selection:text-white">
         <ScrollToTop />
+        <RouteMetaSync />
 
         {!isPortalRoute && (
           <Navbar onOpenQuoteModal={() => setIsQuoteModalOpen(true)} />
         )}
 
         <main className="flex-1">
-          <ErrorBoundary key={location.pathname}>
+          <ErrorBoundary>
+            <React.Suspense
+              fallback={
+                <GlobalLoader
+                  variant="fullscreen"
+                  title="TPS HOME"
+                  subtitle="Powering Smarter Business Operations."
+                />
+              }
+            >
             <Routes>
               {/* Public Website */}
               <Route path="/" element={<Home />} />
@@ -193,6 +219,11 @@ export default function App() {
               <Route path="/admin" element={<AdminLayout />}>
                 <Route index element={<Navigate to="/admin/dashboard" replace />} />
                 <Route path="dashboard" element={<AdminDashboard />} />
+                <Route path="hr/attendance" element={<PermissionRoute perms={['employees.view', 'employees.viewTeam', 'attendance.viewAll', 'attendance.viewTeam', 'attendance.viewOwn']}><HrAttendanceDashboardPage /></PermissionRoute>} />
+                <Route path="hr/holidays" element={<PermissionRoute perms={['employees.view', 'attendance.viewAll', 'settings.manage']}><HrHolidaysPage /></PermissionRoute>} />
+                <Route path="hr/shifts" element={<PermissionRoute perms={['employees.view', 'attendance.viewAll', 'settings.manage']}><HrShiftsSettingsPage /></PermissionRoute>} />
+                <Route path="hr/leaves" element={<PermissionRoute perms={['employees.view', 'employees.viewTeam', 'attendance.viewAll', 'attendance.viewTeam', 'attendance.viewOwn']}><HrLeavesPage /></PermissionRoute>} />
+                <Route path="hr/corrections" element={<PermissionRoute perms={['employees.view', 'attendance.viewAll', 'attendance.viewTeam']}><HrCorrectionsPage /></PermissionRoute>} />
 
                 {/* Leads */}
                 <Route path="leads" element={<LeadsPage />} />
@@ -218,7 +249,7 @@ export default function App() {
                 <Route path="service-history" element={<ServiceDetailsPage historyMode />} />
 
                 {/* Master Data */}
-                <Route path="brands" element={<BrandsPage />} />
+                <Route path="brands" element={<PermissionRoute perms={['website.manage']}><BrandsPage /></PermissionRoute>} />
                 <Route path="products" element={<ProductsPage />} />
                 <Route
                   path="product-categories"
@@ -250,17 +281,23 @@ export default function App() {
                   }
                 />
                 <Route
+                  path="public-services"
+                  element={<PermissionRoute perms={['website.manage']}><ServiceCatalogPage /></PermissionRoute>}
+                />
+                <Route
                   path="service-categories"
                   element={
-                    <MasterListPage
-                      resource="service-categories"
-                      title="Service Categories"
-                      subtitle="Manage technical service categories synced with website booking forms."
-                      fields={[
-                        { key: 'name', label: 'Category Name', required: true },
-                        { key: 'description', label: 'Description' }
-                      ]}
-                    />
+                    <PermissionRoute perms={['website.manage']}>
+                      <MasterListPage
+                        resource="service-categories"
+                        title="Service Categories"
+                        subtitle="Manage technical service categories synced with website booking forms."
+                        fields={[
+                          { key: 'name', label: 'Category Name', required: true },
+                          { key: 'description', label: 'Description' }
+                        ]}
+                      />
+                    </PermissionRoute>
                   }
                 />
                 <Route
@@ -401,6 +438,11 @@ export default function App() {
                   }
                 />
                 <Route path="settings/profile" element={<ProfileSettingsPage />} />
+                <Route path="website/profile" element={<PermissionRoute perms={['website.manage']}><WebsiteContentPage section="profile" /></PermissionRoute>} />
+                <Route path="website/contact" element={<PermissionRoute perms={['website.manage']}><WebsiteContentPage section="contact" /></PermissionRoute>} />
+                <Route path="website/footer" element={<PermissionRoute perms={['website.manage']}><WebsiteContentPage section="footer" /></PermissionRoute>} />
+                <Route path="website/homepage" element={<PermissionRoute perms={['website.manage']}><WebsiteContentPage section="homepage" /></PermissionRoute>} />
+                <Route path="website/social" element={<PermissionRoute perms={['website.manage']}><WebsiteContentPage section="social" /></PermissionRoute>} />
 
                 {/* Admin 404 */}
                 <Route path="*" element={<NotFound adminMode />} />
@@ -413,10 +455,18 @@ export default function App() {
               <Route path="/employee" element={<EmployeeLayout />}>
                 <Route index element={<Navigate to="/employee/home" replace />} />
                 <Route path="home" element={<EmployeeHomePage />} />
+                <Route path="leads" element={<LeadsPage />} />
+                <Route path="leads/:id" element={<LeadDetailPage />} />
+                <Route path="customers" element={<CustomersPage />} />
+                <Route path="customers/:id" element={<CustomerDetailPage />} />
+                <Route path="follow-ups" element={<FollowUpsPage />} />
                 <Route path="services" element={<EmployeeServicesPage />} />
-                <Route path="attendance" element={<FeatureDisabledRoute title="Attendance Temporarily Disabled"><EmployeeAttendancePage /></FeatureDisabledRoute>} />
-                <Route path="salary" element={<FeatureDisabledRoute title="Salary Breakdown Temporarily Disabled"><EmployeeSalaryPage /></FeatureDisabledRoute>} />
-                <Route path="payslips" element={<FeatureDisabledRoute title="Payslips Temporarily Disabled"><EmployeePayslipsPage /></FeatureDisabledRoute>} />
+                <Route path="attendance" element={<EmployeeAttendancePage />} />
+                <Route path="attendance-history" element={<EmployeeAttendanceHistoryPage />} />
+                <Route path="leaves" element={<EmployeeLeaveManagementPage />} />
+                <Route path="leave-history" element={<EmployeeLeaveHistoryPage />} />
+                <Route path="salary" element={<EmployeeSalaryPage />} />
+                <Route path="payslips" element={<EmployeePayslipsPage />} />
                 <Route path="expenses" element={<EmployeeExpensesPage />} />
                 <Route path="notifications" element={<EmployeeNotificationsPage />} />
                 <Route path="profile" element={<EmployeeProfilePage />} />
@@ -427,6 +477,7 @@ export default function App() {
               {/* Public 404 Catch-All */}
               <Route path="*" element={<NotFound />} />
             </Routes>
+            </React.Suspense>
           </ErrorBoundary>
         </main>
 

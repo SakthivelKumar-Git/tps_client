@@ -1,6 +1,9 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useLayoutEffect, useRef, useMemo, useCallback } from 'react';
 import { NavLink, Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
+import { motion } from 'framer-motion';
+import { useToast } from './FeedbackModals';
 import ErrorBoundary from '../ErrorBoundary';
+import { GlobalLoader } from '../common/Loaders';
 import {
   LayoutDashboard,
   Users,
@@ -49,106 +52,183 @@ import {
   Smartphone,
   Zap,
   Monitor,
-  RotateCcw
+  RotateCcw,
+  Check,
+  AlertCircle,
+  Loader2
 } from 'lucide-react';
-import { useAuth } from '../../context/AuthContext';
+import { useAuth, canAccessAdminPortal } from '../../context/AuthContext';
 import { useTheme } from '../../context/ThemeContext';
 import { useCrmCache } from '../../context/CrmCacheContext';
 import { api } from '../../services/api';
 import { formatDate } from '../../utils/crmUtils';
+import { handleNotificationNavigation } from '../../utils/notificationNav';
 import { registerNotificationWorker, showOsNotification } from '../../utils/pushNotifications';
 
-const NAV_GROUPS = [
+const WORKSPACES = [
   {
-    id: 'dashboard',
-    label: 'DASHBOARD',
-    items: [
-      { label: 'Overview', path: '/admin/dashboard', icon: LayoutDashboard, perms: ['leads.viewAll', 'leads.viewTeam', 'leads.viewOwn', 'services.viewAll', 'services.viewAssigned'] },
-      { label: 'Accountant Dashboard', path: '/admin/accountant', icon: IndianRupee, perms: ['financials.view', 'reports.viewFinancial'] },
-      { label: 'System Health', path: '/admin/system-health', icon: Server, perms: ['system.view', 'system.manage'] }
-    ]
-  },
-  {
-    id: 'leads',
-    label: 'LEADS',
-    items: [
-      { label: 'All Leads', path: '/admin/leads', icon: ClipboardList, perms: ['leads.viewAll', 'leads.viewTeam', 'leads.viewOwn'] },
-      { label: 'Lead Status Report', path: '/admin/lead-status-report', icon: PieChart, perms: ['reports.viewBusiness', 'reports.viewTeam'] },
-      { label: 'Warranty Report', path: '/admin/warranty-report', icon: ShieldAlert, perms: ['master.view'] },
-      { label: 'AMC Expired Report', path: '/admin/amc-expired-report', icon: FileWarning, perms: ['master.view'] }
-    ]
-  },
-  {
-    id: 'clients',
-    label: 'CLIENTS & HR',
-    items: [
-      { label: 'Customers', path: '/admin/customers', icon: Users, perms: ['customers.viewAll', 'customers.viewAssigned'] },
-      { label: 'Dealers', path: '/admin/dealers', icon: Building2, perms: ['dealers.view'] },
-      { label: 'Employees', path: '/admin/employees', icon: UserCheck, perms: ['employees.view', 'employees.viewTeam'] }
-    ]
-  },
-  {
-    id: 'hrfinance',
-    label: 'EXPENSES & FINANCE',
-    items: [
-      { label: 'Payroll & Payslips', path: '/admin/payroll', icon: Wallet, featureFlag: 'hrManagementEnabled', perms: ['payroll.viewAll', 'payroll.manage', 'payslips.generate'] },
-      { label: 'Expense Tracker', path: '/admin/expenses', icon: Receipt, perms: ['expenses.viewAll', 'expenses.viewTeam', 'expenses.approve', 'expenses.manage', 'expenses.viewOwn'] }
-    ]
-  },
-  {
-    id: 'followups',
-    label: 'FOLLOWUPS',
-    items: [
-      { label: 'Upcoming Follow-ups', path: '/admin/followups', icon: BellRing, perms: ['followups.viewAll', 'followups.viewOwn'] },
-      { label: 'Follow-up History', path: '/admin/followup-history', icon: Clock, perms: ['followups.viewAll', 'followups.viewOwn'] }
+    id: 'hr',
+    label: 'HR Dashboard',
+    shortLabel: 'HR',
+    subtitle: 'Employees, attendance, leave',
+    icon: UserCheck,
+    defaultPath: '/admin/hr/attendance',
+    routePrefixes: ['/admin/hr', '/admin/employees'],
+    groups: [
+      {
+        id: 'hr-core',
+        label: 'HR & ATTENDANCE',
+        items: [
+          { label: 'HR Overview', path: '/admin/hr/attendance', icon: LayoutDashboard, perms: ['employees.view', 'employees.viewTeam', 'attendance.viewAll', 'attendance.viewTeam', 'attendance.viewOwn'] },
+          { label: 'Employees', path: '/admin/employees', icon: UserCheck, perms: ['employees.view', 'employees.viewTeam'] },
+          { label: 'Leave Management', path: '/admin/hr/leaves', icon: CalendarCheck, perms: ['employees.view', 'employees.viewTeam', 'attendance.viewAll', 'attendance.viewTeam', 'attendance.viewOwn'] },
+          { label: 'Holiday Management', path: '/admin/hr/holidays', icon: Clock, perms: ['employees.view', 'attendance.viewAll', 'settings.manage'] },
+          { label: 'Shift Management', path: '/admin/hr/shifts', icon: Settings2, perms: ['employees.view', 'attendance.viewAll', 'settings.manage'] },
+          { label: 'Corrections & Approvals', path: '/admin/hr/corrections', icon: CheckCheck, perms: ['employees.view', 'attendance.viewAll', 'attendance.viewTeam'] }
+        ]
+      }
     ]
   },
   {
     id: 'service',
-    label: 'SERVICE MANAGEMENT',
-    items: [
-      { label: 'Service Enquiries', path: '/admin/service-enquiries', icon: Wrench, badgeKey: 'newServiceEnquiries', perms: ['services.viewAll', 'services.viewAssigned'] },
-      { label: 'Service Bookings', path: '/admin/service-bookings', icon: CalendarCheck, perms: ['services.viewAll', 'services.viewAssigned'] },
-      { label: 'Service Details', path: '/admin/service-details', icon: Briefcase, perms: ['services.viewAll', 'services.viewAssigned'] },
-      { label: 'Service History', path: '/admin/service-history', icon: History, perms: ['services.viewAll', 'services.viewAssigned'] }
+    label: 'Service Dashboard',
+    shortLabel: 'Service',
+    subtitle: 'Enquiries, bookings, technicians',
+    icon: Wrench,
+    defaultPath: '/admin/service-enquiries',
+    routePrefixes: ['/admin/service-', '/admin/warranty-report', '/admin/amc-expired-report', '/admin/reports/services'],
+    groups: [
+      {
+        id: 'service-ops',
+        label: 'SERVICE OPERATIONS',
+        items: [
+          { label: 'Service Overview', path: '/admin/dashboard', icon: LayoutDashboard, perms: ['services.viewAll', 'services.viewAssigned'] },
+          { label: 'Service Enquiries', path: '/admin/service-enquiries', icon: Wrench, badgeKey: 'newServiceEnquiries', perms: ['services.viewAll', 'services.viewAssigned'] },
+          { label: 'Service Bookings', path: '/admin/service-bookings', icon: CalendarCheck, perms: ['services.viewAll', 'services.viewAssigned'] },
+          { label: 'Service Details', path: '/admin/service-details', icon: Briefcase, perms: ['services.viewAll', 'services.viewAssigned'] },
+          { label: 'Service History', path: '/admin/service-history', icon: History, perms: ['services.viewAll', 'services.viewAssigned'] },
+          { label: 'Warranty Report', path: '/admin/warranty-report', icon: ShieldAlert, perms: ['master.view'] },
+          { label: 'AMC Management', path: '/admin/amc-expired-report', icon: FileWarning, perms: ['master.view'] },
+          { label: 'Service Reports', path: '/admin/reports/services', icon: BarChart3, perms: ['reports.viewBusiness', 'reports.viewTeam'] }
+        ]
+      }
     ]
   },
   {
-    id: 'master',
-    label: 'MASTER DATA',
-    items: [
-      { label: 'Brands', path: '/admin/brands', icon: Tags, perms: ['master.create', 'master.edit'] },
-      { label: 'Products', path: '/admin/products', icon: Package, perms: ['master.create', 'master.edit'] },
-      { label: 'Product Categories', path: '/admin/product-categories', icon: Layers, perms: ['master.create', 'master.edit'] },
-      { label: 'Subcategories', path: '/admin/subcategories', icon: Layers, perms: ['master.create', 'master.edit'] },
-      { label: 'Service Categories', path: '/admin/service-categories', icon: Grid, perms: ['master.create', 'master.edit'] },
-      { label: 'Service Types', path: '/admin/service-types', icon: Settings2, perms: ['master.create', 'master.edit'] },
-      { label: 'Service Areas', path: '/admin/service-areas', icon: MapPin, perms: ['master.create', 'master.edit'] }
+    id: 'sales',
+    label: 'Sales Dashboard',
+    shortLabel: 'Sales',
+    subtitle: 'Leads, customers, follow-ups',
+    icon: ClipboardList,
+    defaultPath: '/admin/dashboard',
+    routePrefixes: ['/admin/leads', '/admin/lead-status-report', '/admin/customers', '/admin/dealers', '/admin/followups', '/admin/followup-history', '/admin/reports/leads', '/admin/reports/customers', '/admin/reports/upcoming-followups'],
+    groups: [
+      {
+        id: 'sales-ops',
+        label: 'SALES & CLIENTS',
+        items: [
+          { label: 'Sales Overview', path: '/admin/dashboard', icon: LayoutDashboard, perms: ['leads.viewAll', 'leads.viewTeam', 'leads.viewOwn'] },
+          { label: 'All Leads', path: '/admin/leads', icon: ClipboardList, perms: ['leads.viewAll', 'leads.viewTeam', 'leads.viewOwn'] },
+          { label: 'Lead Status Report', path: '/admin/lead-status-report', icon: PieChart, perms: ['reports.viewBusiness', 'reports.viewTeam'] },
+          { label: 'Customers', path: '/admin/customers', icon: Users, perms: ['customers.viewAll', 'customers.viewAssigned'] },
+          { label: 'Dealers', path: '/admin/dealers', icon: Building2, perms: ['dealers.view'] },
+          { label: 'Upcoming Follow-ups', path: '/admin/followups', icon: BellRing, perms: ['followups.viewAll', 'followups.viewOwn'] },
+          { label: 'Follow-up History', path: '/admin/followup-history', icon: Clock, perms: ['followups.viewAll', 'followups.viewOwn'] },
+          { label: 'Lead Reports', path: '/admin/reports/leads', icon: BarChart3, perms: ['reports.viewBusiness', 'reports.viewTeam'] },
+          { label: 'Customer Reports', path: '/admin/reports/customers', icon: Users, perms: ['reports.viewBusiness'] }
+        ]
+      }
     ]
   },
   {
-    id: 'reports',
-    label: 'REPORTS',
-    items: [
-      { label: 'Lead Reports', path: '/admin/reports/leads', icon: BarChart3, perms: ['reports.viewBusiness', 'reports.viewTeam'] },
-      { label: 'Service Reports', path: '/admin/reports/services', icon: Wrench, perms: ['reports.viewBusiness', 'reports.viewTeam'] },
-      { label: 'Customer Reports', path: '/admin/reports/customers', icon: Users, perms: ['reports.viewBusiness'] },
-      { label: 'Revenue Reports', path: '/admin/reports/revenue', icon: TrendingUp, perms: ['reports.viewBusiness', 'reports.viewFinancial'] },
-      { label: 'Upcoming Follow-ups', path: '/admin/reports/upcoming-followups', icon: BellRing, perms: ['reports.viewBusiness', 'reports.viewTeam', 'followups.viewOwn'] }
+    id: 'accounts',
+    label: 'Accounts Dashboard',
+    shortLabel: 'Accounts',
+    subtitle: 'Expenses, revenue, finance',
+    icon: IndianRupee,
+    defaultPath: '/admin/accountant',
+    routePrefixes: ['/admin/accountant', '/admin/expenses', '/admin/payroll', '/admin/reports/revenue'],
+    groups: [
+      {
+        id: 'accounts-ops',
+        label: 'FINANCE & ACCOUNTS',
+        items: [
+          { label: 'Accounts Overview', path: '/admin/accountant', icon: IndianRupee, perms: ['financials.view', 'reports.viewFinancial'] },
+          { label: 'Expense Tracker', path: '/admin/expenses', icon: Receipt, perms: ['expenses.viewAll', 'expenses.viewTeam', 'expenses.approve', 'expenses.manage', 'expenses.viewOwn'] },
+          { label: 'Payroll & Payslips', path: '/admin/payroll', icon: Wallet, perms: ['payroll.viewAll', 'payroll.manage', 'payslips.generate'] },
+          { label: 'Revenue Reports', path: '/admin/reports/revenue', icon: TrendingUp, perms: ['reports.viewBusiness', 'reports.viewFinancial'] }
+        ]
+      }
     ]
   },
   {
-    id: 'settings',
-    label: 'RBAC & SETTINGS',
-    items: [
-      { label: 'Users & Access', path: '/admin/users', icon: UserCog, perms: ['users.view', 'permissions.manage'] },
-      { label: 'Roles Matrix', path: '/admin/roles', icon: Shield, perms: ['permissions.manage', 'users.view'] },
-      { label: 'Permissions Editor', path: '/admin/permissions', icon: SlidersHorizontal, perms: ['permissions.manage'] },
-      { label: 'Company Settings', path: '/admin/settings/company', icon: Sliders, perms: ['settings.manage'] },
-      { label: 'Profile Settings', path: '/admin/settings/profile', icon: UserCircle }
+    id: 'website-control',
+    label: 'Website Control',
+    shortLabel: 'Website Control',
+    subtitle: 'Master data, CMS, administration',
+    icon: Sliders,
+    defaultPath: '/admin/website/profile',
+    routePrefixes: [
+      '/admin/public-services',
+      '/admin/brands',
+      '/admin/products',
+      '/admin/product-categories',
+      '/admin/subcategories',
+      '/admin/service-categories',
+      '/admin/service-types',
+      '/admin/service-areas',
+      '/admin/website',
+      '/admin/reports/upcoming-followups',
+      '/admin/users',
+      '/admin/roles',
+      '/admin/permissions',
+      '/admin/system-health',
+      '/admin/settings'
+    ],
+    groups: [
+      {
+        id: 'master',
+        label: 'MASTER DATA',
+        items: [
+          { label: 'Public Website Services', path: '/admin/public-services', icon: Wrench, perms: ['website.manage'] },
+          { label: 'Brands', path: '/admin/brands', icon: Tags, perms: ['website.manage'] },
+          { label: 'Products', path: '/admin/products', icon: Package, perms: ['master.create', 'master.edit'] },
+          { label: 'Product Categories', path: '/admin/product-categories', icon: Layers, perms: ['master.create', 'master.edit'] },
+          { label: 'Subcategories', path: '/admin/subcategories', icon: Layers, perms: ['master.create', 'master.edit'] },
+          { label: 'Service Categories', path: '/admin/service-categories', icon: Grid, perms: ['website.manage'] },
+          { label: 'Service Types', path: '/admin/service-types', icon: Settings2, perms: ['master.create', 'master.edit'] },
+          { label: 'Service Areas', path: '/admin/service-areas', icon: MapPin, perms: ['master.create', 'master.edit'] }
+        ]
+      },
+      {
+        id: 'website',
+        label: 'WEBSITE MANAGEMENT',
+        items: [
+          { label: 'Company Profile', path: '/admin/website/profile', icon: Building2, perms: ['website.manage'] },
+          { label: 'Contact Information', path: '/admin/website/contact', icon: Smartphone, perms: ['website.manage'] },
+          { label: 'Footer Management', path: '/admin/website/footer', icon: Layers, perms: ['website.manage'] },
+          { label: 'Homepage Sections', path: '/admin/website/homepage', icon: LayoutDashboard, perms: ['website.manage'] },
+          { label: 'Social Media Links', path: '/admin/website/social', icon: ExternalLink, perms: ['website.manage'] }
+        ]
+      },
+      {
+        id: 'settings',
+        label: 'ADMINISTRATION',
+        items: [
+          { label: 'Upcoming Follow-ups Report', path: '/admin/reports/upcoming-followups', icon: BellRing, perms: ['reports.viewBusiness', 'reports.viewTeam'] },
+          { label: 'Users & Access', path: '/admin/users', icon: UserCog, perms: ['users.view', 'permissions.manage'] },
+          { label: 'Roles Matrix', path: '/admin/roles', icon: Shield, perms: ['permissions.manage', 'users.view'] },
+          { label: 'Permissions Editor', path: '/admin/permissions', icon: SlidersHorizontal, perms: ['permissions.manage'] },
+          { label: 'System Health & Audit', path: '/admin/system-health', icon: Server, perms: ['system.view', 'system.manage'] },
+          { label: 'Company Settings', path: '/admin/settings/company', icon: Sliders, perms: ['settings.manage'] },
+          { label: 'Profile Settings', path: '/admin/settings/profile', icon: UserCircle }
+        ]
+      }
     ]
   }
 ];
+
+const NAV_GROUPS = WORKSPACES.flatMap((w) => w.groups);
 
 const getBreadcrumbs = (pathname) => {
   const parts = pathname.replace('/admin/', '').split('/').filter(Boolean);
@@ -174,7 +254,8 @@ const getBreadcrumbs = (pathname) => {
 
 export default function AdminLayout({ children }) {
   const { user, logout, isAuthenticated, loading: authLoading, hasAnyPermission } = useAuth();
-  const { isDark, toggleTheme, prefs, updatePreference, resetPreferences } = useTheme();
+  const { isDark, toggleTheme, prefs, saveStatus, saveError, updatePreference, resetPreferences, flushSave } = useTheme();
+  const toast = useToast();
   const crmCache = useCrmCache();
   const location = useLocation();
   const navigate = useNavigate();
@@ -188,6 +269,69 @@ export default function AdminLayout({ children }) {
   const [openGroups, setOpenGroups] = useState(() =>
     Object.fromEntries(NAV_GROUPS.map((g) => [g.id, true]))
   );
+  const websiteAdmin = ['Admin', 'Super Admin'].includes(user?.role);
+
+  const authorizedWorkspaces = useMemo(() => {
+    return WORKSPACES.map((ws) => {
+      const visibleGroups = ws.groups
+        .map((g) => ({
+          ...g,
+          items: g.items.filter((item) => !item.perms || websiteAdmin || hasAnyPermission(...item.perms))
+        }))
+        .filter((g) => g.items.length > 0);
+      return { ...ws, visibleGroups };
+    }).filter((ws) => ws.visibleGroups.length > 0);
+  }, [websiteAdmin, hasAnyPermission]);
+
+  const workspaceStorageKey = `tps_active_workspace_${user?.id || 'guest'}`;
+  const [activeWorkspaceId, setActiveWorkspaceId] = useState(() => {
+    try {
+      return localStorage.getItem(workspaceStorageKey) || 'sales';
+    } catch {
+      return 'sales';
+    }
+  });
+
+  // Sync workspace when navigating directly to a workspace-owned route
+  useEffect(() => {
+    const matched = authorizedWorkspaces.find((ws) =>
+      ws.routePrefixes.some((p) => location.pathname.startsWith(p))
+    );
+    if (matched && matched.id !== activeWorkspaceId) {
+      setActiveWorkspaceId(matched.id);
+      try {
+        localStorage.setItem(workspaceStorageKey, matched.id);
+      } catch {
+        // ignore
+      }
+    } else if (
+      authorizedWorkspaces.length > 0 &&
+      !authorizedWorkspaces.some((ws) => ws.id === activeWorkspaceId)
+    ) {
+      setActiveWorkspaceId(authorizedWorkspaces[0].id);
+    }
+  }, [location.pathname, authorizedWorkspaces, activeWorkspaceId, workspaceStorageKey]);
+
+  const handleSelectWorkspace = (ws) => {
+    setActiveWorkspaceId(ws.id);
+    try {
+      localStorage.setItem(workspaceStorageKey, ws.id);
+    } catch {
+      // ignore
+    }
+    if (ws.defaultPath && location.pathname !== ws.defaultPath) {
+      navigate(ws.defaultPath);
+    }
+  };
+
+  const activeWorkspace =
+    authorizedWorkspaces.find((w) => w.id === activeWorkspaceId) || authorizedWorkspaces[0] || null;
+  const [hoveredNavItem, setHoveredNavItem] = useState(null);
+  const [confirmReset, setConfirmReset] = useState(false);
+  const [savingDone, setSavingDone] = useState(false);
+
+  const navScrollRef = useRef(null);
+  const sidebarScrollTopRef = useRef(0);
 
   // Notifications & Service badge polling
   const [notifications, setNotifications] = useState([]);
@@ -210,13 +354,17 @@ export default function AdminLayout({ children }) {
   const notifRef = useRef(null);
   const profileRef = useRef(null);
 
+  const canOpenAdminPortal = canAccessAdminPortal(user, hasAnyPermission);
+
   useEffect(() => {
     if (!authLoading && !isAuthenticated) {
       navigate('/admin/login', { replace: true });
     } else if (!authLoading && isAuthenticated && user?.mustChangePassword) {
       navigate('/employee/change-password', { replace: true });
+    } else if (!authLoading && isAuthenticated && !canOpenAdminPortal) {
+      navigate('/employee/home', { replace: true });
     }
-  }, [authLoading, isAuthenticated, user, navigate]);
+  }, [authLoading, isAuthenticated, user, canOpenAdminPortal, navigate]);
 
   useEffect(() => {
     setMobileOpen(false);
@@ -224,7 +372,15 @@ export default function AdminLayout({ children }) {
     setShowProfileMenu(false);
     setShowQuickAccess(false);
     setSearchOpen(false);
+    setHoveredNavItem(null);
   }, [location.pathname]);
+
+  // Preserve sidebar scroll position across route navigations and collapse/expand toggles
+  useLayoutEffect(() => {
+    if (navScrollRef.current && sidebarScrollTopRef.current > 0) {
+      navScrollRef.current.scrollTop = sidebarScrollTopRef.current;
+    }
+  }, [location.pathname, collapsed]);
 
   useEffect(() => {
     const handleOutside = (e) => {
@@ -233,8 +389,20 @@ export default function AdminLayout({ children }) {
       if (profileRef.current && !profileRef.current.contains(e.target)) setShowProfileMenu(false);
       if (quickAccessRef.current && !quickAccessRef.current.contains(e.target)) setShowQuickAccess(false);
     };
+    const handleEscape = (e) => {
+      if (e.key === 'Escape') {
+        setSearchOpen(false);
+        setShowNotifications(false);
+        setShowProfileMenu(false);
+        setShowQuickAccess(false);
+      }
+    };
     document.addEventListener('mousedown', handleOutside);
-    return () => document.removeEventListener('mousedown', handleOutside);
+    document.addEventListener('keydown', handleEscape);
+    return () => {
+      document.removeEventListener('mousedown', handleOutside);
+      document.removeEventListener('keydown', handleEscape);
+    };
   }, []);
 
   const lastSeenNotifRef = useRef(null);
@@ -292,17 +460,16 @@ export default function AdminLayout({ children }) {
   }, [searchQuery]);
 
   const handleMarkNotificationRead = async (n) => {
-    try {
-      if (!n.isRead) {
-        await api.markNotificationRead(n.id || n._id);
-        setNotifications((prev) => prev.map((x) => ((x.id || x._id) === (n.id || n._id) ? { ...x, isRead: true } : x)));
+    setShowNotifications(false);
+    await handleNotificationNavigation(n, {
+      pathname: location.pathname,
+      navigate,
+      hasAnyPermission,
+      onMarkedRead: (id) => {
+        setNotifications((prev) => prev.map((x) => ((x.id || x._id) === id ? { ...x, isRead: true } : x)));
         setUnreadCount((c) => Math.max(0, c - 1));
       }
-      setShowNotifications(false);
-      if (n.link) navigate(n.link);
-    } catch {
-      if (n.link) navigate(n.link);
-    }
+    });
   };
 
   const handleMarkAllRead = async () => {
@@ -321,42 +488,52 @@ export default function AdminLayout({ children }) {
     navigate('/admin/login', { replace: true });
   };
 
-  const QUICK_SHORTCUTS = [
-    { label: 'Dashboard', path: '/admin/dashboard', icon: LayoutDashboard, color: 'text-[#6255F5] bg-[#6255F5]/10', perms: ['leads.viewAll', 'leads.viewTeam', 'leads.viewOwn', 'services.viewAll', 'services.viewAssigned'] },
-    { label: 'Leads', path: '/admin/leads', icon: ClipboardList, color: 'text-blue-600 bg-blue-500/10', perms: ['leads.viewAll', 'leads.viewTeam', 'leads.viewOwn'] },
-    { label: 'Services', path: '/admin/service-enquiries', icon: Wrench, color: 'text-amber-600 bg-amber-500/10', perms: ['services.viewAll', 'services.viewAssigned'] },
-    { label: 'Follow-ups', path: '/admin/followups', icon: BellRing, color: 'text-emerald-600 bg-emerald-500/10', perms: ['followups.viewAll', 'followups.viewOwn'] },
-    { label: 'Customers', path: '/admin/customers', icon: Users, color: 'text-indigo-600 bg-indigo-500/10', perms: ['customers.viewAll', 'customers.viewAssigned'] },
-    { label: 'Products', path: '/admin/products', icon: Package, color: 'text-rose-600 bg-rose-500/10', perms: ['master.view'] }
-  ].filter((item) => !item.perms || hasAnyPermission(...item.perms));
+  const QUICK_SHORTCUTS = useMemo(
+    () =>
+      [
+        { label: 'Dashboard', path: '/admin/dashboard', icon: LayoutDashboard, color: 'text-[#6255F5] bg-[#6255F5]/10', perms: ['leads.viewAll', 'leads.viewTeam', 'leads.viewOwn', 'services.viewAll', 'services.viewAssigned'] },
+        { label: 'Leads', path: '/admin/leads', icon: ClipboardList, color: 'text-blue-600 bg-blue-500/10', perms: ['leads.viewAll', 'leads.viewTeam', 'leads.viewOwn'] },
+        { label: 'Services', path: '/admin/service-enquiries', icon: Wrench, color: 'text-amber-600 bg-amber-500/10', perms: ['services.viewAll', 'services.viewAssigned'] },
+        { label: 'Follow-ups', path: '/admin/followups', icon: BellRing, color: 'text-emerald-600 bg-emerald-500/10', perms: ['followups.viewAll', 'followups.viewOwn'] },
+        { label: 'Customers', path: '/admin/customers', icon: Users, color: 'text-indigo-600 bg-indigo-500/10', perms: ['customers.viewAll', 'customers.viewAssigned'] },
+        { label: 'Products', path: '/admin/products', icon: Package, color: 'text-rose-600 bg-rose-500/10', perms: ['master.view'] }
+      ].filter((item) => !item.perms || hasAnyPermission(...item.perms)),
+    [hasAnyPermission]
+  );
 
-  const toggleGroup = (id) => {
+  const toggleGroup = useCallback((id) => {
     setOpenGroups((prev) => ({ ...prev, [id]: !prev[id] }));
-  };
+  }, []);
 
-  const breadcrumbs = getBreadcrumbs(location.pathname);
-  const todayLabel = new Date().toLocaleDateString('en-IN', {
-    weekday: 'short',
-    day: '2-digit',
-    month: 'short',
-    year: 'numeric'
-  });
+  const breadcrumbs = useMemo(() => getBreadcrumbs(location.pathname), [location.pathname]);
+  const todayLabel = useMemo(
+    () =>
+      new Date().toLocaleDateString('en-IN', {
+        weekday: 'short',
+        day: '2-digit',
+        month: 'short',
+        year: 'numeric'
+      }),
+    []
+  );
 
   if (authLoading || !isAuthenticated) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-[#F4F7FC] dark:bg-[#111218] text-xs font-semibold text-[#64748B] dark:text-[#A1A4B3]">
-        Loading CRM workspace...
-      </div>
+      <GlobalLoader
+        variant="fullscreen"
+        title="TPS HOME"
+        subtitle="Powering Smarter Business Operations."
+      />
     );
   }
 
   const renderSidebarContent = (isMobile = false) => {
     const isCollapsedDesktop = collapsed && !isMobile;
     return (
-      <div className="crm-sidebar flex flex-col h-full w-full overflow-hidden bg-[#082B55] dark:bg-[#171821] text-white border-r border-[#0e396e] dark:border-[#30313D] select-none">
+      <div className="crm-sidebar flex flex-col h-full w-full overflow-hidden bg-[#140B11] dark:bg-[#0D0D13]/95 dark:backdrop-blur-xl text-white border-e border-white/[0.08] select-none">
         {/* Brand Header */}
         <div
-          className={`shrink-0 border-b border-white/10 dark:border-[#30313D] ${
+          className={`shrink-0 border-b border-white/[0.08] ${
             isCollapsedDesktop
               ? 'px-2 py-3 flex flex-col items-center gap-2'
               : 'h-16 px-4 flex items-center justify-between gap-2'
@@ -366,19 +543,19 @@ export default function AdminLayout({ children }) {
             to="/admin/dashboard"
             className={`flex items-center min-w-0 ${isCollapsedDesktop ? 'justify-center' : 'gap-2.5'}`}
           >
-            <img
-              src="/assets/images/tps-logo.png"
-              alt="TRUE POWER SOLUTIONS"
-              className={`object-contain shrink-0 transition-all duration-200 ${
-                isCollapsedDesktop ? 'h-8 w-14' : 'h-9 w-auto max-w-[100px]'
-              }`}
-            />
+            {/* <div className="w-8 h-8 rounded-xl bg-white/95 border border-white/20 shadow-[0_0_16px_rgba(158,27,66,0.35)] flex items-center justify-center p-1 shrink-0">
+              <img
+                src="/assets/images/tps-logo.png"
+                alt="True Power Solutions"
+                className="w-full h-full object-contain"
+              />
+            </div> */}
             {!isCollapsedDesktop && (
               <div className="min-w-0">
-                <div className="font-heading font-bold text-xs tracking-wide text-white truncate">
+                <div className="font-heading font-bold text-sm tracking-wide text-white truncate">
                   TRUE POWER
                 </div>
-                <div className="text-[10px] text-blue-200/80 dark:text-[#A1A4B3] truncate">
+                <div className="text-[10px] text-rose-200/75 tracking-wider truncate">
                   SOLUTIONS CRM
                 </div>
               </div>
@@ -406,32 +583,77 @@ export default function AdminLayout({ children }) {
           )}
         </div>
 
-        {/* Admin Profile Card */}
-        {!isCollapsedDesktop && (
-          <div className="mx-3 mt-3 p-3 rounded-xl bg-white/[0.07] dark:bg-[#242530] border border-white/10 dark:border-[#30313D] flex items-center gap-2.5 shrink-0">
-            <div className="w-8 h-8 rounded-full bg-gradient-to-br from-[#6255F5] to-[#FF8A24] flex items-center justify-center font-heading font-bold text-xs text-white shrink-0">
-              {(user?.name || 'A').charAt(0).toUpperCase()}
-            </div>
-            <div className="min-w-0 flex-1">
-              <div className="text-xs font-semibold text-white truncate">{user?.name || 'Admin'}</div>
-              <div className="text-[10px] text-blue-200/80 dark:text-[#A1A4B3] truncate">
-                {user?.role || 'Super Admin'}
+        {/* Workspace Selector */}
+        {authorizedWorkspaces.length > 0 && (
+          <div className={`shrink-0 border-b border-white/[0.08] ${isCollapsedDesktop ? 'p-2 space-y-1' : 'p-2.5 space-y-1.5'}`}>
+            {!isCollapsedDesktop && (
+              <div className="px-1 text-[9px] font-bold uppercase tracking-[0.14em] text-slate-400">
+                Workspace
               </div>
-            </div>
+            )}
+            {authorizedWorkspaces.length === 1 ? (
+              !isCollapsedDesktop && (
+                <div className="px-2.5 py-2 rounded-xl bg-white/[0.06] border border-white/[0.08] flex items-center gap-2">
+                  <activeWorkspace.icon className="w-4 h-4 text-[#E15B64] shrink-0" />
+                  <div className="min-w-0">
+                    <div className="text-xs font-semibold text-white truncate">{activeWorkspace.label}</div>
+                    <div className="text-[10px] text-slate-400 truncate">{activeWorkspace.subtitle}</div>
+                  </div>
+                </div>
+              )
+            ) : (
+              <div className={isCollapsedDesktop ? 'flex flex-col gap-1' : 'grid grid-cols-2 gap-1'}>
+                {authorizedWorkspaces.map((ws, idx) => {
+                  const WsIcon = ws.icon;
+                  const isCurrent = activeWorkspace?.id === ws.id;
+                  const spanFull =
+                    !isCollapsedDesktop &&
+                    authorizedWorkspaces.length % 2 === 1 &&
+                    idx === authorizedWorkspaces.length - 1;
+                  return (
+                    <button
+                      key={ws.id}
+                      type="button"
+                      onClick={() => handleSelectWorkspace(ws)}
+                      title={ws.label}
+                      className={`flex items-center ${
+                        isCollapsedDesktop ? 'justify-center p-2' : 'gap-1.5 px-2 py-1.5'
+                      } ${spanFull ? 'col-span-2' : ''} rounded-lg text-[11px] font-semibold transition-all ${
+                        isCurrent
+                          ? 'bg-gradient-to-r from-[#8C1D40] to-[#B11E4D] text-white shadow-sm'
+                          : 'bg-white/[0.04] text-slate-300/80 hover:bg-white/[0.08] hover:text-white'
+                      }`}
+                    >
+                      <WsIcon className="w-3.5 h-3.5 shrink-0" />
+                      {!isCollapsedDesktop && <span className="truncate">{ws.shortLabel}</span>}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
           </div>
         )}
 
-        {/* Navigation Groups */}
-        <nav className="sidebar-navigation flex-1 min-h-0 overflow-y-auto overflow-x-hidden px-2.5 py-3 space-y-3 scrollbar-none">
-          {NAV_GROUPS.map((group) => {
+        {/* Navigation Groups (Active Workspace + Website Control) */}
+        <nav
+          ref={!isMobile ? navScrollRef : undefined}
+          onScroll={
+            !isMobile
+              ? (e) => {
+                  sidebarScrollTopRef.current = e.currentTarget.scrollTop;
+                }
+              : undefined
+          }
+          className="sidebar-navigation flex-1 min-h-0 overflow-y-auto overflow-x-hidden overscroll-contain px-2.5 py-2.5 space-y-2.5 scrollbar-none"
+        >
+          {(activeWorkspace?.visibleGroups || []).map((group) => {
             const visibleItems = group.items.filter((item) => {
-              if (item.featureFlag && !user?.featureFlags?.[item.featureFlag]) return false;
-              return !item.perms || hasAnyPermission(...item.perms);
+              return !item.perms || websiteAdmin || hasAnyPermission(...item.perms);
             });
             if (visibleItems.length === 0) return null;
             const isOpen = openGroups[group.id] !== false;
             return (
-              <div key={group.id} className="space-y-1">
+              <div key={group.id} className="space-y-0.5">
                 {!isCollapsedDesktop ? (
                   <button
                     type="button"
@@ -453,16 +675,27 @@ export default function AdminLayout({ children }) {
                         item.badgeKey === 'newServiceEnquiries' ? newServiceEnquiries : 0;
                       return (
                         <NavLink
-                          key={item.path}
+                          key={`${group.id}-${item.label}`}
                           to={item.path}
-                          title={isCollapsedDesktop ? item.label : undefined}
+                          onMouseEnter={
+                            isCollapsedDesktop
+                              ? (e) => {
+                                  const rect = e.currentTarget.getBoundingClientRect();
+                                  setHoveredNavItem({
+                                    label: item.label,
+                                    top: rect.top + rect.height / 2
+                                  });
+                                }
+                              : undefined
+                          }
+                          onMouseLeave={isCollapsedDesktop ? () => setHoveredNavItem(null) : undefined}
                           className={({ isActive }) =>
                             `group relative flex items-center ${
                               isCollapsedDesktop ? 'justify-center px-2 py-2.5' : 'justify-between px-3 py-2'
                             } rounded-xl text-xs font-medium transition-all duration-150 ${
                               isActive
-                                ? 'bg-[#6255F5] dark:bg-[#7185FF] text-white font-semibold shadow-sm'
-                                : 'text-blue-100/80 dark:text-[#A1A4B3] hover:bg-white/10 dark:hover:bg-[#242530] hover:text-white'
+                                ? 'bg-gradient-to-r from-[#8C1D40] to-[#B11E4D] text-white font-semibold shadow-[0_4px_16px_rgba(158,27,66,0.35)]'
+                                : 'text-slate-300/80 hover:bg-white/[0.06] hover:text-white'
                             }`
                           }
                         >
@@ -476,7 +709,7 @@ export default function AdminLayout({ children }) {
                             </span>
                           )}
                           {badgeCount > 0 && isCollapsedDesktop && (
-                            <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-[#FF8A24]" />
+                            <span className="absolute top-1.5 end-1.5 w-2 h-2 rounded-full bg-[#FF8A24]" />
                           )}
                         </NavLink>
                       );
@@ -487,57 +720,35 @@ export default function AdminLayout({ children }) {
             );
           })}
         </nav>
-
-        {/* Bottom Quick Links */}
-        <div className="p-3 border-t border-white/10 dark:border-[#30313D] space-y-1 shrink-0 bg-[#082B55] dark:bg-[#171821]">
-          <Link
-            to="/employee/home"
-            title="Employee Self-Service Portal"
-            className={`flex items-center ${
-              isCollapsedDesktop ? 'justify-center px-2 py-2' : 'gap-2.5 px-3 py-2'
-            } rounded-xl text-xs text-blue-100/80 dark:text-[#A1A4B3] hover:bg-white/10 dark:hover:bg-[#242530] hover:text-white transition-colors`}
-          >
-            <Smartphone className="w-4 h-4 shrink-0" />
-            {!isCollapsedDesktop && <span className="truncate">Employee Portal</span>}
-          </Link>
-          <a
-            href="/"
-            target="_blank"
-            rel="noreferrer"
-            title="Live Public Website"
-            className={`flex items-center ${
-              isCollapsedDesktop ? 'justify-center px-2 py-2' : 'gap-2.5 px-3 py-2'
-            } rounded-xl text-xs text-blue-100/80 dark:text-[#A1A4B3] hover:bg-white/10 dark:hover:bg-[#242530] hover:text-white transition-colors`}
-          >
-            <ExternalLink className="w-4 h-4 shrink-0" />
-            {!isCollapsedDesktop && <span className="truncate">Live Website</span>}
-          </a>
-          <button
-            type="button"
-            onClick={handleLogout}
-            title="Sign Out"
-            className={`w-full flex items-center ${
-              isCollapsedDesktop ? 'justify-center px-2 py-2' : 'gap-2.5 px-3 py-2'
-            } rounded-xl text-xs text-red-200 hover:bg-red-500/20 hover:text-white transition-colors`}
-          >
-            <LogOut className="w-4 h-4 shrink-0" />
-            {!isCollapsedDesktop && <span className="truncate">Sign Out</span>}
-          </button>
-        </div>
       </div>
     );
   };
 
   return (
-    <div className="min-h-screen flex bg-[#F4F7FC] dark:bg-[#111218] text-[#172B45] dark:text-[#F5F6FA] transition-colors">
+    <div className="min-h-screen flex bg-[#F4F7FC] dark:bg-[#0A0A0E] text-[#172B45] dark:text-[#F5F6FA] transition-colors relative">
+      {/* Subtle static ambient burgundy glow in dark mode */}
+      <div className="pointer-events-none fixed inset-0 z-0 hidden dark:block overflow-hidden" aria-hidden="true">
+        <div className="absolute -top-32 start-1/4 w-[520px] h-[520px] rounded-full bg-[#9E1B42]/[0.12] blur-[140px]" />
+        <div className="absolute bottom-0 end-1/6 w-[420px] h-[420px] rounded-full bg-[#E15B64]/[0.07] blur-[140px]" />
+      </div>
       {/* Desktop Fixed Sidebar */}
       <aside
         className={`hidden lg:flex flex-col fixed top-0 start-0 h-[100dvh] z-30 transition-all duration-200 overflow-hidden ${
-          collapsed ? 'w-[80px]' : 'w-[260px]'
+          collapsed ? 'w-[76px]' : 'w-[248px]'
         }`}
       >
         {renderSidebarContent(false)}
       </aside>
+
+      {/* Collapsed Sidebar Hover Tooltip (outside overflow-hidden so never clipped, works in LTR & RTL) */}
+      {collapsed && hoveredNavItem && (
+        <div
+          style={{ top: hoveredNavItem.top }}
+          className="hidden lg:flex items-center fixed start-[88px] -translate-y-1/2 z-50 pointer-events-none px-2.5 py-1.5 rounded-lg bg-[#0F172A] dark:bg-[#242530] text-white text-xs font-semibold shadow-xl border border-white/10 whitespace-nowrap"
+        >
+          {hoveredNavItem.label}
+        </div>
+      )}
 
       {/* Mobile Drawer */}
       {mobileOpen && (
@@ -555,11 +766,19 @@ export default function AdminLayout({ children }) {
       {/* Main Column */}
       <div
         className={`flex-1 flex flex-col min-w-0 transition-all duration-200 ${
-          collapsed ? 'lg:ps-[80px]' : 'lg:ps-[260px]'
+          collapsed ? 'lg:ps-[76px]' : 'lg:ps-[248px]'
         }`}
       >
         {prefs?.navbar === 'hidden' && (
           <div className="fixed top-3 end-4 z-30 flex items-center gap-2 no-print">
+            <button
+              type="button"
+              onClick={() => setMobileOpen(true)}
+              className="lg:hidden p-2 rounded-xl bg-white dark:bg-[#1D1E26] border border-[#E5EAF2] dark:border-[#30313D] shadow-md text-[#172B45] dark:text-[#F5F6FA] hover:border-[#6255F5]"
+              aria-label="Open menu"
+            >
+              <Menu className="w-4 h-4" />
+            </button>
             <button
               type="button"
               onClick={() => updatePreference('navbar', 'sticky')}
@@ -572,6 +791,7 @@ export default function AdminLayout({ children }) {
               onClick={() => setShowCustomizer(true)}
               className="p-2 rounded-xl bg-[#6255F5] text-white shadow-md"
               title="Customize Interface"
+              aria-label="Customize Interface"
             >
               <SlidersHorizontal className="w-4 h-4" />
             </button>
@@ -580,7 +800,7 @@ export default function AdminLayout({ children }) {
 
         {/* Topbar */}
         {prefs?.navbar !== 'hidden' && (
-        <header className={`${prefs?.navbar === 'static' ? 'relative' : 'sticky top-0'} z-20 h-16 px-4 sm:px-6 bg-white/95 dark:bg-[#1D1E26]/95 backdrop-blur-md border-b border-[#E5EAF2] dark:border-[#30313D] flex items-center justify-between gap-3 no-print`}>
+        <header className={`crm-header ${prefs?.navbar === 'static' ? 'relative' : 'sticky top-0'} z-20 h-16 px-4 sm:px-6 bg-white/90 dark:bg-[#121219]/80 backdrop-blur-xl border-b border-[#E5EAF2] dark:border-white/[0.08] flex items-center justify-between gap-3 no-print`}>
           {/* Left: Mobile toggle + Breadcrumb + Global Search */}
           <div className="flex items-center gap-3 min-w-0 flex-1">
             <button
@@ -611,15 +831,15 @@ export default function AdminLayout({ children }) {
             </nav>
 
             {/* Global Search */}
-            <div className="relative flex-1 max-w-md ml-0 xl:ml-3" ref={searchRef}>
-              <Search className="w-4 h-4 text-[#64748B] dark:text-[#A1A4B3] absolute left-3.5 top-1/2 -translate-y-1/2" />
+            <div className="relative flex-1 max-w-md ms-0 xl:ms-3" ref={searchRef}>
+              <Search className="w-4 h-4 text-[#64748B] dark:text-[#A1A4B3] absolute start-3.5 top-1/2 -translate-y-1/2" />
               <input
                 type="text"
                 value={searchQuery}
                 onFocus={() => searchResults.length > 0 && setSearchOpen(true)}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Search leads, customers, phone, TPS-SRV, bookings..."
-                className="w-full pl-9 pr-8 py-2 rounded-xl border border-[#E5EAF2] dark:border-[#30313D] bg-[#F4F7FC] dark:bg-[#242530] text-xs text-[#172B45] dark:text-[#F5F6FA] placeholder-[#64748B] dark:placeholder-[#A1A4B3] focus:outline-none focus:ring-2 focus:ring-[#6255F5]/40"
+                className="w-full ps-9 pe-8 py-2 rounded-xl border border-[#E5EAF2] dark:border-[#30313D] bg-[#F4F7FC] dark:bg-[#242530] text-xs text-[#172B45] dark:text-[#F5F6FA] placeholder-[#64748B] dark:placeholder-[#A1A4B3] focus:outline-none focus:ring-2 focus:ring-[#6255F5]/40"
               />
               {searchQuery && (
                 <button
@@ -629,14 +849,14 @@ export default function AdminLayout({ children }) {
                     setSearchResults([]);
                     setSearchOpen(false);
                   }}
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
+                  className="absolute end-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
                 >
                   <X className="w-3.5 h-3.5" />
                 </button>
               )}
 
               {searchOpen && (
-                <div className="absolute left-0 right-0 mt-1.5 bg-white dark:bg-[#242530] border border-[#E5EAF2] dark:border-[#30313D] rounded-2xl shadow-2xl overflow-hidden z-40 max-h-96 overflow-y-auto">
+                <div className="absolute start-0 end-0 mt-1.5 bg-white dark:bg-[#242530] border border-[#E5EAF2] dark:border-[#30313D] rounded-2xl shadow-2xl overflow-hidden z-40 max-h-96 overflow-y-auto">
                   {searching ? (
                     <div className="p-4 text-xs text-[#64748B] dark:text-[#A1A4B3]">Searching CRM records...</div>
                   ) : searchResults.length === 0 ? (
@@ -654,7 +874,7 @@ export default function AdminLayout({ children }) {
                             setSearchQuery('');
                             navigate(item.link);
                           }}
-                          className="w-full px-4 py-2.5 text-left hover:bg-[#F4F7FC] dark:hover:bg-[#1D1E26] flex items-center justify-between gap-3 transition-colors"
+                          className="w-full px-4 py-2.5 text-start hover:bg-[#F4F7FC] dark:hover:bg-[#1D1E26] flex items-center justify-between gap-3 transition-colors"
                         >
                           <div className="min-w-0">
                             <div className="text-xs font-semibold text-[#172B45] dark:text-[#F5F6FA] truncate">
@@ -711,7 +931,7 @@ export default function AdminLayout({ children }) {
                               setShowQuickAccess(false);
                               navigate(sc.path);
                             }}
-                            className="flex items-center gap-2 p-2 rounded-xl border border-[#E5EAF2] dark:border-[#30313D] hover:border-[#6255F5] dark:hover:border-[#7185FF] hover:bg-[#F4F7FC] dark:hover:bg-[#242530] text-left transition-colors"
+                            className="flex items-center gap-2 p-2 rounded-xl border border-[#E5EAF2] dark:border-[#30313D] hover:border-[#6255F5] dark:hover:border-[#7185FF] hover:bg-[#F4F7FC] dark:hover:bg-[#242530] text-start transition-colors"
                           >
                             <span className={`p-1.5 rounded-lg ${sc.color} shrink-0`}>
                               <Icon className="w-3.5 h-3.5" />
@@ -758,14 +978,14 @@ export default function AdminLayout({ children }) {
               >
                 <Bell className="w-4 h-4" />
                 {unreadCount > 0 && (
-                  <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-[#FF8A24] text-white text-[10px] font-bold flex items-center justify-center">
+                  <span className="absolute -top-1 -end-1 min-w-[18px] h-[18px] px-1 rounded-full bg-[#FF8A24] text-white text-[10px] font-bold flex items-center justify-center">
                     {unreadCount > 99 ? '99+' : unreadCount}
                   </span>
                 )}
               </button>
 
               {showNotifications && (
-                <div className="absolute right-0 mt-2 w-80 sm:w-96 bg-white dark:bg-[#1D1E26] border border-[#E5EAF2] dark:border-[#30313D] rounded-2xl shadow-2xl overflow-hidden z-40">
+                <div className="absolute end-0 mt-2 w-80 sm:w-96 bg-white dark:bg-[#1D1E26] border border-[#E5EAF2] dark:border-[#30313D] rounded-2xl shadow-2xl overflow-hidden z-40">
                   <div className="px-4 py-3 border-b border-[#E5EAF2] dark:border-[#30313D] flex items-center justify-between">
                     <div>
                       <h4 className="font-heading font-bold text-sm text-[#172B45] dark:text-[#F5F6FA]">
@@ -797,7 +1017,7 @@ export default function AdminLayout({ children }) {
                           key={n.id || n._id}
                           type="button"
                           onClick={() => handleMarkNotificationRead(n)}
-                          className={`w-full px-4 py-3 text-left hover:bg-[#F4F7FC] dark:hover:bg-[#242530] transition-colors flex items-start gap-2.5 ${
+                          className={`w-full px-4 py-3 text-start hover:bg-[#F4F7FC] dark:hover:bg-[#242530] transition-colors flex items-start gap-2.5 ${
                             !n.isRead ? 'bg-blue-50/40 dark:bg-[#7185FF]/[0.06]' : ''
                           }`}
                         >
@@ -830,12 +1050,12 @@ export default function AdminLayout({ children }) {
               <button
                 type="button"
                 onClick={() => setShowProfileMenu((v) => !v)}
-                className="flex items-center gap-2 pl-1.5 pr-2.5 py-1.5 rounded-xl border border-[#E5EAF2] dark:border-[#30313D] bg-[#F4F7FC] dark:bg-[#242530] hover:border-[#6255F5] dark:hover:border-[#7185FF] transition-colors"
+                className="flex items-center gap-2 ps-1.5 pe-2.5 py-1.5 rounded-xl border border-[#E5EAF2] dark:border-[#30313D] bg-[#F4F7FC] dark:bg-[#242530] hover:border-[#6255F5] dark:hover:border-[#7185FF] transition-colors"
               >
-                <div className="w-7 h-7 rounded-lg bg-gradient-to-br from-[#6255F5] to-[#0757C8] text-white font-heading font-bold text-xs flex items-center justify-center">
+                <div className="w-7 h-7 rounded-lg bg-gradient-to-br from-[#8C1D40] to-[#E15B64] text-white font-heading font-bold text-xs flex items-center justify-center shadow-sm">
                   {(user?.name || 'A').charAt(0).toUpperCase()}
                 </div>
-                <div className="hidden sm:block text-left">
+                <div className="hidden sm:block text-start">
                   <div className="text-xs font-semibold text-[#172B45] dark:text-[#F5F6FA] leading-none">
                     {user?.name || 'Admin'}
                   </div>
@@ -847,46 +1067,108 @@ export default function AdminLayout({ children }) {
               </button>
 
               {showProfileMenu && (
-                <div className="absolute right-0 mt-2 w-52 bg-white dark:bg-[#1D1E26] border border-[#E5EAF2] dark:border-[#30313D] rounded-2xl shadow-2xl py-1.5 z-40 text-xs">
-                  <div className="px-4 py-2 border-b border-[#E5EAF2] dark:border-[#30313D]">
-                    <div className="font-semibold text-[#172B45] dark:text-[#F5F6FA] truncate">
-                      {user?.name}
+                <div
+                  role="menu"
+                  className="absolute end-0 mt-2 w-64 max-w-[calc(100vw-2rem)] bg-white dark:bg-[#1D1E26] border border-[#E5EAF2] dark:border-[#30313D] rounded-2xl shadow-2xl py-2 z-50 text-xs overflow-hidden"
+                >
+                  {/* User Information */}
+                  <div className="px-4 py-3 border-b border-[#E5EAF2] dark:border-[#30313D] flex items-center gap-3">
+                    <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-[#6255F5] to-[#0757C8] text-white font-heading font-bold text-sm flex items-center justify-center shrink-0">
+                      {(user?.name || 'A').charAt(0).toUpperCase()}
                     </div>
-                    <div className="text-[11px] text-[#64748B] dark:text-[#A1A4B3] truncate">
-                      {user?.email}
+                    <div className="min-w-0 flex-1">
+                      <div className="font-semibold text-[#172B45] dark:text-[#F5F6FA] truncate">
+                        {user?.name || 'User'}
+                      </div>
+                      <div className="text-[11px] text-[#64748B] dark:text-[#A1A4B3] truncate">
+                        {user?.email || user?.username}
+                      </div>
+                      <span className="inline-block mt-1 px-2 py-0.5 rounded-full bg-[#6255F5]/10 dark:bg-[#7185FF]/15 text-[#6255F5] dark:text-[#7185FF] text-[10px] font-semibold">
+                        {user?.designation || user?.role}
+                      </span>
                     </div>
                   </div>
-                  <Link
-                    to="/admin/settings/profile"
-                    className="block px-4 py-2 hover:bg-[#F4F7FC] dark:hover:bg-[#242530] text-[#172B45] dark:text-[#F5F6FA]"
-                  >
-                    Profile Settings
-                  </Link>
-                  <Link
-                    to="/admin/settings/company"
-                    className="block px-4 py-2 hover:bg-[#F4F7FC] dark:hover:bg-[#242530] text-[#172B45] dark:text-[#F5F6FA]"
-                  >
-                    Company Settings
-                  </Link>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setShowProfileMenu(false);
-                      setShowCustomizer(true);
-                    }}
-                    className="w-full text-left px-4 py-2 hover:bg-[#F4F7FC] dark:hover:bg-[#242530] text-[#172B45] dark:text-[#F5F6FA] flex items-center gap-2"
-                  >
-                    <SlidersHorizontal className="w-3.5 h-3.5 text-[#6255F5]" />
-                    <span>Customize Interface</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handleLogout}
-                    className="w-full text-left px-4 py-2 text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-500/10 flex items-center gap-2 border-t border-[#E5EAF2] dark:border-[#30313D] mt-1 pt-2"
-                  >
-                    <LogOut className="w-3.5 h-3.5" />
-                    <span>Sign Out</span>
-                  </button>
+
+                  {/* General */}
+                  <div className="py-1.5">
+                    <div className="px-4 py-1 text-[10px] font-bold uppercase tracking-wider text-[#94A3B8] dark:text-[#A1A4B3]">
+                      General
+                    </div>
+                    <Link
+                      to="/admin/settings/profile"
+                      role="menuitem"
+                      onClick={() => setShowProfileMenu(false)}
+                      className="px-4 py-2 hover:bg-[#F4F7FC] dark:hover:bg-[#242530] text-[#172B45] dark:text-[#F5F6FA] flex items-center gap-2.5 transition-colors"
+                    >
+                      <UserCircle className="w-3.5 h-3.5 text-[#64748B] dark:text-[#A1A4B3]" />
+                      <span>Profile Settings</span>
+                    </Link>
+                    {hasAnyPermission('settings.manage', '*') && (
+                      <Link
+                        to="/admin/settings/company"
+                        role="menuitem"
+                        onClick={() => setShowProfileMenu(false)}
+                        className="px-4 py-2 hover:bg-[#F4F7FC] dark:hover:bg-[#242530] text-[#172B45] dark:text-[#F5F6FA] flex items-center gap-2.5 transition-colors"
+                      >
+                        <Sliders className="w-3.5 h-3.5 text-[#64748B] dark:text-[#A1A4B3]" />
+                        <span>Company Settings</span>
+                      </Link>
+                    )}
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setShowProfileMenu(false);
+                        setShowCustomizer(true);
+                      }}
+                      className="w-full text-start px-4 py-2 hover:bg-[#F4F7FC] dark:hover:bg-[#242530] text-[#172B45] dark:text-[#F5F6FA] flex items-center gap-2.5 transition-colors"
+                    >
+                      <SlidersHorizontal className="w-3.5 h-3.5 text-[#6255F5] dark:text-[#7185FF]" />
+                      <span>Customize Interface</span>
+                    </button>
+                  </div>
+
+                  {/* Quick Access */}
+                  <div className="py-1.5 border-t border-[#E5EAF2] dark:border-[#30313D]">
+                    <div className="px-4 py-1 text-[10px] font-bold uppercase tracking-wider text-[#94A3B8] dark:text-[#A1A4B3]">
+                      Quick Access
+                    </div>
+                    {user?.portalAccess !== false && Boolean(user?.employeeId || user?.employeeObjectId) && (
+                      <Link
+                        to="/employee/home"
+                        role="menuitem"
+                        onClick={() => setShowProfileMenu(false)}
+                        className="px-4 py-2 hover:bg-[#F4F7FC] dark:hover:bg-[#242530] text-[#172B45] dark:text-[#F5F6FA] flex items-center gap-2.5 transition-colors"
+                      >
+                        <Smartphone className="w-3.5 h-3.5 text-[#0757C8] dark:text-[#7185FF]" />
+                        <span>Employee Portal</span>
+                      </Link>
+                    )}
+                    <a
+                      href="/"
+                      target="_blank"
+                      rel="noreferrer"
+                      role="menuitem"
+                      onClick={() => setShowProfileMenu(false)}
+                      className="px-4 py-2 hover:bg-[#F4F7FC] dark:hover:bg-[#242530] text-[#172B45] dark:text-[#F5F6FA] flex items-center gap-2.5 transition-colors"
+                    >
+                      <ExternalLink className="w-3.5 h-3.5 text-[#64748B] dark:text-[#A1A4B3]" />
+                      <span>Live Website</span>
+                    </a>
+                  </div>
+
+                  {/* Account */}
+                  <div className="pt-1.5 border-t border-[#E5EAF2] dark:border-[#30313D]">
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={handleLogout}
+                      className="w-full text-start px-4 py-2 text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-500/10 flex items-center gap-2.5 font-semibold transition-colors"
+                    >
+                      <LogOut className="w-3.5 h-3.5" />
+                      <span>Sign Out</span>
+                    </button>
+                  </div>
                 </div>
               )}
             </div>
@@ -895,10 +1177,17 @@ export default function AdminLayout({ children }) {
         )}
 
         {/* Page Content */}
-        <main className={`flex-1 p-4 sm:p-6 lg:p-7 w-full mx-auto ${prefs?.layout === 'compact' ? 'max-w-7xl' : 'max-w-[1600px]'}`}>
-          <ErrorBoundary key={location.pathname}>
-            {children || <Outlet />}
-          </ErrorBoundary>
+        <main className={`crm-main relative z-10 flex-1 p-4 sm:p-6 lg:p-7 w-full mx-auto transition-all duration-200 ${prefs?.layout === 'compact' ? 'max-w-[1040px]' : 'max-w-[1600px]'}`}>
+          <motion.div
+            key={location.pathname}
+            initial={{ opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.2, ease: 'easeOut' }}
+          >
+            <ErrorBoundary key={location.pathname}>
+              {children || <Outlet />}
+            </ErrorBoundary>
+          </motion.div>
         </main>
       </div>
 
@@ -907,15 +1196,52 @@ export default function AdminLayout({ children }) {
         <div className="fixed inset-0 z-50 flex justify-end no-print">
           <div className="fixed inset-0 bg-slate-950/40 backdrop-blur-xs" onClick={() => setShowCustomizer(false)} />
           <div className="relative w-80 max-w-[90vw] h-full bg-white dark:bg-[#1D1E26] border-s border-[#E5EAF2] dark:border-[#30313D] shadow-2xl flex flex-col z-10">
-            <div className="px-5 py-4 border-b border-[#E5EAF2] dark:border-[#30313D] flex items-center justify-between">
-              <div>
-                <h3 className="font-heading font-bold text-sm">Customize Interface</h3>
-                <p className="text-[11px] text-[#64748B] dark:text-[#A1A4B3]">Saved automatically to your profile.</p>
+            <div className="px-5 py-4 border-b border-[#E5EAF2] dark:border-[#30313D] flex items-center justify-between gap-2">
+              <div className="min-w-0">
+                <h3 className="font-heading font-bold text-sm text-[#172B45] dark:text-[#F5F6FA]">Customize Interface</h3>
+                <div className="mt-0.5 flex items-center gap-1.5 text-[11px]">
+                  {saveStatus === 'saving' && (
+                    <span className="inline-flex items-center gap-1 text-[#6255F5] dark:text-[#7185FF] font-medium">
+                      <Loader2 className="w-3 h-3 animate-spin" /> Saving to profile...
+                    </span>
+                  )}
+                  {saveStatus === 'saved' && (
+                    <span className="inline-flex items-center gap-1 text-emerald-600 dark:text-emerald-400 font-medium">
+                      <Check className="w-3 h-3" /> Saved to your profile
+                    </span>
+                  )}
+                  {saveStatus === 'error' && (
+                    <span className="inline-flex items-center gap-1 text-red-600 dark:text-red-400 font-medium">
+                      <AlertCircle className="w-3 h-3" /> Sync failed
+                    </span>
+                  )}
+                  {saveStatus === 'idle' && (
+                    <span className="text-[#64748B] dark:text-[#A1A4B3]">Saved automatically to your profile.</span>
+                  )}
+                </div>
               </div>
-              <button type="button" onClick={() => setShowCustomizer(false)} className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-[#242530]">
+              <button
+                type="button"
+                onClick={() => setShowCustomizer(false)}
+                aria-label="Close customizer"
+                className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-[#242530] shrink-0"
+              >
                 <X className="w-4 h-4" />
               </button>
             </div>
+
+            {saveStatus === 'error' && (
+              <div className="mx-5 mt-3 p-2.5 rounded-xl bg-red-50 dark:bg-red-500/10 border border-red-200 dark:border-red-500/30 flex items-center justify-between gap-2 text-[11px] text-red-700 dark:text-red-300">
+                <span className="truncate">{saveError || 'Could not save preferences.'}</span>
+                <button
+                  type="button"
+                  onClick={() => flushSave()}
+                  className="px-2 py-1 rounded-lg bg-red-600 text-white font-semibold shrink-0 hover:bg-red-700"
+                >
+                  Retry
+                </button>
+              </div>
+            )}
 
             <div className="flex-1 overflow-y-auto p-5 space-y-5 text-xs">
               {/* Appearance */}
@@ -1071,21 +1397,74 @@ export default function AdminLayout({ children }) {
               </div>
             </div>
 
-            <div className="p-4 border-t border-[#E5EAF2] dark:border-[#30313D] flex items-center justify-between gap-2">
-              <button
-                type="button"
-                onClick={resetPreferences}
-                className="px-3 py-2 rounded-xl border border-[#E5EAF2] dark:border-[#30313D] text-xs font-semibold inline-flex items-center gap-1.5 hover:bg-slate-50 dark:hover:bg-[#242530]"
-              >
-                <RotateCcw className="w-3.5 h-3.5" /> Reset Defaults
-              </button>
-              <button
-                type="button"
-                onClick={() => setShowCustomizer(false)}
-                className="px-4 py-2 rounded-xl bg-[#6255F5] text-white text-xs font-semibold"
-              >
-                Done
-              </button>
+            <div className="p-4 border-t border-[#E5EAF2] dark:border-[#30313D] space-y-2.5">
+              {confirmReset && (
+                <div className="p-2.5 rounded-xl bg-amber-50 dark:bg-amber-500/10 border border-amber-200 dark:border-amber-500/30 text-[11px] space-y-2">
+                  <div className="font-semibold text-amber-800 dark:text-amber-200">
+                    Reset all interface settings to defaults?
+                  </div>
+                  <div className="flex items-center justify-end gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setConfirmReset(false)}
+                      className="px-2.5 py-1 rounded-lg border border-amber-300 dark:border-amber-500/40 text-amber-800 dark:text-amber-200 font-semibold hover:bg-amber-100/60 dark:hover:bg-amber-500/20"
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        setConfirmReset(false);
+                        const res = await resetPreferences();
+                        if (res?.ok) {
+                          toast.success('Interface settings reset to defaults');
+                        } else {
+                          toast.error(res?.error || 'Failed to save default preferences');
+                        }
+                      }}
+                      className="px-2.5 py-1 rounded-lg bg-amber-600 text-white font-semibold hover:bg-amber-700"
+                    >
+                      Confirm Reset
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              <div className="flex items-center justify-between gap-2">
+                <button
+                  type="button"
+                  onClick={() => setConfirmReset(true)}
+                  disabled={savingDone}
+                  className="px-3 py-2 rounded-xl border border-[#E5EAF2] dark:border-[#30313D] text-xs font-semibold inline-flex items-center gap-1.5 hover:bg-slate-50 dark:hover:bg-[#242530] disabled:opacity-50"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" /> Reset Defaults
+                </button>
+                <button
+                  type="button"
+                  disabled={savingDone}
+                  onClick={async () => {
+                    setSavingDone(true);
+                    const res = await flushSave();
+                    setSavingDone(false);
+                    if (res?.ok) {
+                      toast.success('Interface preferences saved');
+                      setConfirmReset(false);
+                      setShowCustomizer(false);
+                    } else {
+                      toast.error(res?.error || 'Failed to save preferences. Please retry.');
+                    }
+                  }}
+                  className="px-4 py-2 rounded-xl bg-[#6255F5] hover:bg-[#5246e5] text-white text-xs font-semibold inline-flex items-center gap-1.5 disabled:opacity-60"
+                >
+                  {savingDone ? (
+                    <>
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" /> Saving...
+                    </>
+                  ) : (
+                    'Done'
+                  )}
+                </button>
+              </div>
             </div>
           </div>
         </div>
